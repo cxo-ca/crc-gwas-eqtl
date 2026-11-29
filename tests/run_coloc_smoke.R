@@ -148,3 +148,30 @@ for (cutoff in c(0, 1)) {
             identical(fit$passes_pp4, cutoff == 0))
 }
 cat('PASS: QC setting validation, output preservation and supported count/cutoff boundaries\n')
+
+# Space-containing identifiers must not pool distinct phenotypes into each fit.
+first <- head(one_gene, 120L); first$gene_id <- 'GENE WITH'; first$tissue <- 'SPACE'
+second <- tail(one_gene, 120L); second$gene_id <- 'GENE'; second$tissue <- 'WITH SPACE'
+separate <- rbind(
+  run_coloc(g, first, meta, config, tempfile('coloc-first-group-')),
+  run_coloc(g, second, meta, config, tempfile('coloc-second-group-')))
+interleaved <- rbind(first, second)
+interleaved <- interleaved[as.vector(rbind(1:120, 121:240)), ]
+group_output <- tempfile('coloc-identifier-groups-')
+together <- run_coloc(g, interleaved, meta, config, group_output)
+group_qc <- read_tsv(file.path(group_output, 'qc.tsv'))
+group_aligned <- read_tsv(file.path(group_output, 'harmonized.tsv'))
+stopifnot(nrow(together) == 6L, all(together$nsnps == 120L),
+          nrow(group_qc) == 2L, all(group_qc$n_eqtl == 120L),
+          all(group_qc$n_shared == 120L), all(group_qc$status == 'analyzed'),
+          identical(together$gene_id, separate$gene_id),
+          identical(together$tissue, separate$tissue),
+          nrow(group_aligned) == 240L, !anyDuplicated(group_aligned[row_keys]))
+comparison <- merge(together, separate, by = keys, suffixes = c('_together', '_separate'))
+stopifnot(nrow(comparison) == 6L)
+for (hypothesis in paste0('PP_H', 0:4)) {
+  observed <- comparison[[paste0(hypothesis, '_together')]]
+  reference <- comparison[[paste0(hypothesis, '_separate')]]
+  stopifnot(all(is.finite(observed)), all(abs(observed - reference) <= 1e-10 * reference))
+}
+cat('PASS: distinct identifier tuples match separate fits without pooled SNPs\n')

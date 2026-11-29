@@ -18,6 +18,14 @@ bad <- g; bad$p[1] <- -1; must_fail(validate_stats(bad, 'gwas'), 'p must be in (
 bad <- g; bad$beta[1] <- NA
 must_fail(validate_stats(bad, 'gwas'), 'missing values in required fields')
 must_fail(validate_stats(rbind(g, g[1, ]), 'gwas'), 'duplicate variant within analysis group')
+# Distinct identifier tuples may have the same space-joined representation.
+first <- e; first$gene_id <- 'GENE WITH'; first$tissue <- 'SPACE'
+second <- e; second$gene_id <- 'GENE'; second$tissue <- 'WITH SPACE'
+third <- e; third$locus <- 'L1 GENE'; third$gene_id <- 'WITH'; third$tissue <- 'SPACE'
+separate_groups <- rbind(first, second, third)
+stopifnot(nrow(validate_stats(separate_groups, 'eqtl')) == nrow(separate_groups))
+must_fail(validate_stats(rbind(separate_groups, first[1, ]), 'eqtl'),
+          'duplicate variant within analysis group')
 bad <- g; bad$chr[1] <- 2
 must_fail(validate_stats(bad, 'gwas'), 'each locus must lie on a single chromosome')
 stopifnot(nrow(harmonize_pair(a[0, ], b)) == 0)
@@ -85,7 +93,7 @@ bad <- e; bad$build <- 'GRCh37'
 must_fail(run_coloc(g, bad, meta, config, outdir), 'Genome build mismatch')
 stopifnot(!dir.exists(outdir))
 checks <- c('allele flips', 'ambiguous SNP removal', 'invalid input', 'duplicates',
-  'single chromosome per locus', 'empty overlap',
+  'identifier tuples', 'single chromosome per locus', 'empty overlap',
   'sdY per gene/tissue', 'prior settings', 'QC settings', 'full-region guard', 'strand guard',
   'source metadata guard', 'build guard')
 writeLines(c(paste('PASS:', paste(checks, collapse = ', ')),

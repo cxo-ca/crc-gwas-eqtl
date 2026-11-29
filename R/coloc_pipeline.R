@@ -31,8 +31,8 @@ validate_stats <- function(d, kind) {
   }
   d$key <- paste(d$chr, d$pos, pmin(d$effect_allele, d$other_allele),
                  pmax(d$effect_allele, d$other_allele), sep = ':')
-  identity <- if (kind == 'eqtl') paste(d$locus, d$gene_id, d$tissue, d$key) else paste(d$locus, d$key)
-  if (anyDuplicated(identity)) stop(kind, ': duplicate variant within analysis group')
+  identity <- if (kind == 'eqtl') c('locus', 'gene_id', 'tissue', 'key') else c('locus', 'key')
+  if (anyDuplicated(d[identity])) stop(kind, ': duplicate variant within analysis group')
   d
 }
 usable_snvs <- function(d) {
@@ -89,14 +89,18 @@ run_coloc <- function(gwas, eqtl, metadata, config, outdir) {
   }
   if (!requireNamespace('coloc', quietly = TRUE)) stop('Run scripts/setup.R --coloc first')
   dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
-  groups <- unique(e[c('locus', 'gene_id', 'tissue')])
+  group_columns <- c('locus', 'gene_id', 'tissue')
+  group_rows <- which(!duplicated(e[group_columns]))
+  groups <- e[group_rows, group_columns]
   output <- list(); qc <- list(); all_harmonized <- list(); warning_rows <- list()
   g_index <- split(seq_len(nrow(g)), g$locus)
-  e_index <- split(seq_len(nrow(e)), paste(e$locus, e$gene_id, e$tissue))
+  # Encode each component with integer row IDs; separators in labels cannot collide.
+  e_group <- do.call(paste, lapply(e[group_columns], function(x) match(x, x)))
+  e_index <- split(seq_len(nrow(e)), e_group)
   for (i in seq_len(nrow(groups))) {
     group <- groups[i, ]
     a <- g[g_index[[group$locus]] %||% integer(), ]
-    b <- e[e_index[[paste(group$locus, group$gene_id, group$tissue)]], ]
+    b <- e[e_index[[e_group[group_rows[i]]]], ]
     z <- harmonize_pair(a, b)
     status <- if (nrow(z) < config$min_shared_snps) 'insufficient_shared_snps' else 'analyzed'
     qc[[i]] <- cbind(group, data.frame(n_gwas = nrow(a), n_eqtl = nrow(b),
