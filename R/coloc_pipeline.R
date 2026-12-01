@@ -99,7 +99,7 @@ run_coloc <- function(gwas, eqtl, metadata, config, outdir) {
   e_index <- split(seq_len(nrow(e)), e_group)
   for (i in seq_len(nrow(groups))) {
     group <- groups[i, ]
-    a <- g[g_index[[group$locus]] %||% integer(), ]
+    a <- g[g_index[[as.character(group$locus)]] %||% integer(), ]
     b <- e[e_index[[e_group[group_rows[i]]]], ]
     z <- harmonize_pair(a, b)
     status <- if (nrow(z) < config$min_shared_snps) 'insufficient_shared_snps' else 'analyzed'

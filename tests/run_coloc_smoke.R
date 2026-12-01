@@ -175,3 +175,37 @@ for (hypothesis in paste0('PP_H', 0:4)) {
   stopifnot(all(is.finite(observed)), all(abs(observed - reference) <= 1e-10 * reference))
 }
 cat('PASS: distinct identifier tuples match separate fits without pooled SNPs\n')
+
+# TSV readers infer integer locus IDs; they still identify regions by value.
+for (loci in list(2L, c(10L, 2L))) {
+  regional_g <- bind_rows(lapply(loci, function(id) { d <- g; d$locus <- id; d }))
+  regional_e <- bind_rows(lapply(loci, function(id) { d <- e; d$locus <- id; d }))
+  absent <- head(regional_e, 10L); absent$locus <- 99L
+  regional_e <- rbind(regional_e, absent)
+  gwas_path <- tempfile('numeric-locus-gwas-', fileext = '.tsv')
+  eqtl_path <- tempfile('numeric-locus-eqtl-', fileext = '.tsv')
+  write_tsv(regional_g, gwas_path); write_tsv(regional_e, eqtl_path)
+  regional_g <- read_tsv(gwas_path); regional_e <- read_tsv(eqtl_path)
+  stopifnot(is.integer(regional_g$locus), is.integer(regional_e$locus))
+  numeric_output <- tempfile('coloc-numeric-loci-')
+  observed <- run_coloc(regional_g, regional_e, meta, config, numeric_output)
+  reference <- bind_rows(lapply(loci, function(id) { d <- expected; d$locus <- id; d }))
+  numeric_qc <- read_tsv(file.path(numeric_output, 'qc.tsv'))
+  missing_qc <- numeric_qc[numeric_qc$locus == 99L, ]
+  stopifnot(nrow(observed) == nrow(reference), all(observed$nsnps == 240L),
+            identical(observed$locus, reference$locus),
+            nrow(numeric_qc) == 2L * length(loci) + 1L,
+            all(numeric_qc$n_gwas[numeric_qc$locus != 99L] == 240L),
+            all(numeric_qc$n_shared[numeric_qc$locus != 99L] == 240L),
+            nrow(missing_qc) == 1L, missing_qc$n_gwas == 0L,
+            missing_qc$n_eqtl == 10L, missing_qc$n_shared == 0L,
+            missing_qc$status == 'insufficient_shared_snps')
+  comparison <- merge(observed, reference, by = keys, suffixes = c('_actual', '_expected'))
+  stopifnot(nrow(comparison) == nrow(reference))
+  for (hypothesis in paste0('PP_H', 0:4)) {
+    posterior <- comparison[[paste0(hypothesis, '_actual')]]
+    saved <- comparison[[paste0(hypothesis, '_expected')]]
+    stopifnot(all(is.finite(posterior)), all(abs(posterior - saved) <= 1e-10 * saved))
+  }
+}
+cat('PASS: integer locus IDs from TSV match named regions and missing-GWAS QC\n')
