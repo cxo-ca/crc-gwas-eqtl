@@ -209,3 +209,53 @@ for (loci in list(2L, c(10L, 2L))) {
   }
 }
 cat('PASS: integer locus IDs from TSV match named regions and missing-GWAS QC\n')
+
+# The user-input entry point must retain literal identifiers before validation.
+ids <- data.frame(locus = c('01', '1'), gene_id = c('001', '1'), tissue = c('1e2', '100'))
+literal_g <- g; literal_g$locus <- rep(ids$locus, each = 120L)
+literal_e <- one_gene
+for (field in group_keys) literal_e[[field]] <- rep(ids[[field]], each = 120L)
+reference <- bind_rows(lapply(seq_len(nrow(ids)), function(i) {
+  run_coloc(literal_g[literal_g$locus == ids$locus[i], ],
+            literal_e[literal_e$locus == ids$locus[i], ], meta, config,
+            tempfile('coloc-literal-reference-'))
+}))
+project <- tempfile('coloc-user-input-'); dir.create(project)
+for (path in c('R/bootstrap.R', 'R/utils.R', 'R/coloc_pipeline.R', 'config.R',
+               'scripts/04_run_coloc.R')) {
+  destination <- file.path(project, path)
+  dir.create(dirname(destination), recursive = TRUE, showWarnings = FALSE)
+  stopifnot(file.copy(path, destination))
+}
+write_tsv(literal_g, file.path(project, 'data/input/gwas.tsv'))
+write_tsv(literal_e, file.path(project, 'data/input/eqtl.tsv'))
+writeLines(c('metadata <-', capture.output(dput(meta))), file.path(project, 'data/input/metadata.R'))
+run_entrypoint <- function(project) {
+  previous <- getwd(); on.exit(setwd(previous))
+  setwd(project)
+  source('scripts/04_run_coloc.R', local = TRUE)
+}
+run_entrypoint(project)
+outputs <- list.dirs(file.path(project, 'results/coloc'), recursive = FALSE, full.names = TRUE)
+stopifnot(length(outputs) == 1L)
+read_ids <- function(path) read.delim(path, stringsAsFactors = FALSE, quote = '', comment.char = '',
+  colClasses = c(locus = 'character', gene_id = 'character', tissue = 'character'))
+entry_fit <- read_ids(file.path(outputs, 'coloc_sensitivity.tsv'))
+entry_qc <- read_ids(file.path(outputs, 'qc.tsv'))
+entry_aligned <- read_ids(file.path(outputs, 'harmonized.tsv'))
+stopifnot(nrow(entry_fit) == 6L, all(entry_fit$nsnps == 120L),
+          nrow(entry_qc) == 2L, all(entry_qc$n_gwas == 120L), all(entry_qc$n_shared == 120L),
+          nrow(entry_aligned) == 240L, !anyDuplicated(entry_aligned[row_keys]))
+for (field in group_keys) {
+  stopifnot(identical(entry_fit[[field]], reference[[field]]),
+            identical(entry_qc[[field]], ids[[field]]),
+            identical(unique(entry_aligned[[field]]), ids[[field]]))
+}
+comparison <- merge(entry_fit, reference, by = keys, suffixes = c('_entry', '_reference'))
+stopifnot(nrow(comparison) == 6L)
+for (hypothesis in paste0('PP_H', 0:4)) {
+  observed <- comparison[[paste0(hypothesis, '_entry')]]
+  expected <- comparison[[paste0(hypothesis, '_reference')]]
+  stopifnot(all(is.finite(observed)), all(abs(observed - expected) <= 1e-10 * expected))
+}
+cat('PASS: user-input script preserves literal identifiers and matches separate fits\n')

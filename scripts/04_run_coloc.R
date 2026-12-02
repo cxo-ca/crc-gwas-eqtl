@@ -3,5 +3,7 @@ inputs <- c('data/input/gwas.tsv', 'data/input/eqtl.tsv', 'data/input/metadata.R
 if (!all(file.exists(inputs))) stop('Prepare gwas.tsv, eqtl.tsv and metadata.R; see docs/DATA_DICTIONARY.md')
 source('data/input/metadata.R')
 outdir <- file.path('results/coloc', format(Sys.time(), '%Y%m%d_%H%M%S'))
-run_coloc(read_tsv(inputs[1]), read_tsv(inputs[2]), metadata, config, outdir)
+gwas <- read_tsv(inputs[1], colClasses = c(locus = 'character'))
+eqtl <- read_tsv(inputs[2], colClasses = c(locus = 'character', gene_id = 'character', tissue = 'character'))
+run_coloc(gwas, eqtl, metadata, config, outdir)
 manifest(inputs, file.path(outdir, 'input_manifest.tsv'))

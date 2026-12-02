@@ -4,8 +4,8 @@ write_tsv <- function(x, path) {
   write.table(x, path, sep = '\t', quote = FALSE, row.names = FALSE,
               na = 'NA', fileEncoding = 'UTF-8')
 }
-read_tsv <- function(path) read.delim(path, stringsAsFactors = FALSE,
-  check.names = FALSE, fileEncoding = 'UTF-8', quote = '', comment.char = '')
+read_tsv <- function(path, colClasses = NA) read.delim(path, stringsAsFactors = FALSE,
+  check.names = FALSE, fileEncoding = 'UTF-8', quote = '', comment.char = '', colClasses = colClasses)
 bind_rows <- function(rows) {
   rows <- Filter(function(x) !is.null(x) && nrow(x) > 0, rows)
   if (!length(rows)) return(data.frame())
