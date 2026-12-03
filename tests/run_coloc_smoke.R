@@ -259,3 +259,32 @@ for (hypothesis in paste0('PP_H', 0:4)) {
   stopifnot(all(is.finite(observed)), all(abs(observed - expected) <= 1e-10 * expected))
 }
 cat('PASS: user-input script preserves literal identifiers and matches separate fits\n')
+
+# Finite input fields can still yield NaN or unnormalized model posteriors.
+paths <- list.files(outdir, full.names = TRUE); before <- tools::md5sum(paths)
+for (trait in c('gwas', 'eqtl')) {
+  for (effect in c(1e200, 1e150)) {
+    bad_g <- g; bad_e <- e
+    if (trait == 'gwas') { bad_g$beta[1] <- effect; bad_g$se[1] <- .05 }
+    else { bad_e$beta[1] <- effect; bad_e$se[1] <- .05 }
+    rejected <- tempfile('coloc-invalid-posterior-')
+    must_fail(run_coloc(bad_g, bad_e, meta, config, rejected), 'Invalid coloc posterior')
+    stopifnot(dir.exists(rejected), length(list.files(rejected)) == 0L)
+    must_fail(run_coloc(bad_g, bad_e, meta, config, outdir), 'Invalid coloc posterior')
+    stopifnot(identical(paths, list.files(outdir, full.names = TRUE)),
+              identical(before, tools::md5sum(paths)))
+  }
+}
+
+# Large effects remain supported when the actual model probabilities are valid.
+large_config <- config; large_config$min_shared_snps <- 2L; large_config$p12 <- 1e-5
+for (trait in c('gwas', 'eqtl')) {
+  large_g <- head(g, 2L); large_g$beta <- c(.2, .3); large_g$se <- .05
+  large_e <- head(one_gene, 2L); large_e$beta <- c(.2, .3); large_e$se <- .05
+  if (trait == 'gwas') large_g$beta[1] <- 10 else large_e$beta[1] <- 10
+  fit <- run_coloc(large_g, large_e, meta, large_config, tempfile('coloc-large-effect-'))
+  posterior <- unlist(fit[paste0('PP_H', 0:4)], use.names = FALSE)
+  stopifnot(nrow(fit) == 1L, fit$nsnps == 2L, all(is.finite(posterior)),
+            all(posterior >= 0 & posterior <= 1), abs(sum(posterior) - 1) <= 1e-10)
+}
+cat('PASS: invalid posteriors rejected before output; valid large-effect fits retained\n')

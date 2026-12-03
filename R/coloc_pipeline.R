@@ -124,6 +124,12 @@ run_coloc <- function(gwas, eqtl, metadata, config, outdir) {
       if (length(fit_warnings)) warning_rows[[length(warning_rows) + 1L]] <- cbind(
         group, data.frame(p12_requested = prior, message = gsub('[\r\n\t]+', ' ', fit_warnings)))
       sm <- fit$summary
+      posterior <- unname(sm[paste0('PP.H', 0:4, '.abf')])
+      if (any(!is.finite(posterior)) || any(posterior < 0 | posterior > 1) ||
+          abs(sum(posterior) - 1) > 1e-10) {
+        stop('Invalid coloc posterior for ', group$locus, '/', group$gene_id, '/', group$tissue,
+             ' (p12=', prior, '): expected finite probabilities in [0, 1] summing to 1')
+      }
       output[[length(output) + 1L]] <- cbind(group, data.frame(
         nsnps = nrow(z), p1 = unname(fit$priors['p1']), p2 = unname(fit$priors['p2']),
         p12 = unname(fit$priors['p12']), p1_requested = config$p1,
