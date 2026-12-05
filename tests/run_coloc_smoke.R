@@ -288,3 +288,36 @@ for (trait in c('gwas', 'eqtl')) {
             all(posterior >= 0 & posterior <= 1), abs(sum(posterior) - 1) <= 1e-10)
 }
 cat('PASS: invalid posteriors rejected before output; valid large-effect fits retained\n')
+
+# A later model failure must not replace an earlier group's old plot.
+changed_g <- g; changed_g$p <- sqrt(changed_g$p)
+late_bad <- e; late_bad$beta[which(late_bad$gene_id == 'SIM_DISTINCT')[1]] <- 1e200
+late_error <- 'Invalid coloc posterior for SIMULATED_LOCUS/SIM_DISTINCT/SIMULATED_COLON'
+paths <- list.files(outdir, full.names = TRUE); before <- tools::md5sum(paths)
+must_fail(run_coloc(changed_g, late_bad, meta, config, outdir), late_error)
+stopifnot(identical(paths, list.files(outdir, full.names = TRUE)),
+          identical(before, tools::md5sum(paths)))
+fresh <- tempfile('coloc-late-failure-')
+must_fail(run_coloc(changed_g, late_bad, meta, config, fresh), late_error)
+stopifnot(dir.exists(fresh), length(list.files(fresh)) == 0L)
+
+# Deferred plots retain original group numbers across skipped groups and list holes.
+skipped <- lapply(c('MISSING_FIRST', 'MISSING_MIDDLE', 'MISSING_LAST'), function(id) {
+  d <- head(e, 1L); d$locus <- id; d
+})
+mixed <- rbind(skipped[[1]], e[e$gene_id == 'SIM_SHARED', ], skipped[[2]],
+               e[e$gene_id == 'SIM_DISTINCT', ], skipped[[3]])
+mixed_output <- tempfile('coloc-mixed-groups-')
+fit <- run_coloc(g, mixed, meta, config, mixed_output)
+mixed_qc <- read_tsv(file.path(mixed_output, 'qc.tsv'))
+stopifnot(nrow(fit) == 6L, nrow(mixed_qc) == 5L,
+          identical(mixed_qc$status, c('insufficient_shared_snps', 'analyzed',
+            'insufficient_shared_snps', 'analyzed', 'insufficient_shared_snps')),
+          identical(list.files(mixed_output, pattern = '^locus_[0-9]+[.]png$'),
+                    c('locus_002.png', 'locus_004.png')))
+tables <- c('coloc_sensitivity.tsv', 'harmonized.tsv')
+stopifnot(identical(unname(tools::md5sum(file.path(mixed_output, tables))),
+                    unname(tools::md5sum(file.path(outdir, tables)))),
+          identical(unname(tools::md5sum(file.path(mixed_output, c('locus_002.png', 'locus_004.png')))),
+                    unname(tools::md5sum(file.path(outdir, c('locus_001.png', 'locus_002.png'))))))
+cat('PASS: later model failure preserves output; deferred plots retain group indexes and content\n')

@@ -140,6 +140,20 @@ run_coloc <- function(gwas, eqtl, metadata, config, outdir) {
         passes_pp4 = unname(sm['PP.H4.abf']) >= config$pp4_threshold))
     }
     all_harmonized[[i]] <- z
+    cat(sprintf('[%d/%d] %s %s %s: %d SNPs\n', i, nrow(groups), group$locus,
+      group$gene_id, group$tissue, nrow(z)))
+  }
+  results <- bind_rows(output)
+  if (!nrow(results) && file.exists(file.path(outdir, 'coloc_sensitivity.tsv'))) {
+    stop('No eligible coloc groups. Existing output preserved; use a new output directory for QC.')
+  }
+  # Save plots only after all model fits and posterior checks have succeeded.
+  for (i in seq_along(all_harmonized)) {
+    z <- all_harmonized[[i]]
+    if (is.null(z)) next
+    group <- groups[i, ]
+    a <- g[g_index[[as.character(group$locus)]] %||% integer(), ]
+    b <- e[e_index[[e_group[group_rows[i]]]], ]
     png(file.path(outdir, sprintf('locus_%03d.png', i)), width = 1500, height = 850, res = 150)
     par(mfrow = c(1, 2), mar = c(5, 5, 4, 1))
     plot(a$pos/1e6, -log10(a$p), pch = 16, col = '#CCCCCC',
@@ -151,12 +165,6 @@ run_coloc <- function(gwas, eqtl, metadata, config, outdir) {
       xlab = 'Position (Mb)', ylab = '-log10(eQTL p)', main = paste(group$gene_id, group$tissue))
     points(z$pos/1e6, -log10(z$p_eqtl), pch = 16, col = '#B45F35')
     dev.off()
-    cat(sprintf('[%d/%d] %s %s %s: %d SNPs\n', i, nrow(groups), group$locus,
-      group$gene_id, group$tissue, nrow(z)))
-  }
-  results <- bind_rows(output)
-  if (!nrow(results) && file.exists(file.path(outdir, 'coloc_sensitivity.tsv'))) {
-    stop('No eligible coloc groups. Existing output preserved; use a new output directory for QC.')
   }
   write_tsv(bind_rows(qc), file.path(outdir, 'qc.tsv'))
   warnings <- if (length(warning_rows)) bind_rows(warning_rows) else data.frame(
