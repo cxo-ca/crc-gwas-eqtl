@@ -148,13 +148,15 @@ run_coloc <- function(gwas, eqtl, metadata, config, outdir) {
     stop('No eligible coloc groups. Existing output preserved; use a new output directory for QC.')
   }
   # Save plots only after all model fits and posterior checks have succeeded.
-  for (i in seq_along(all_harmonized)) {
-    z <- all_harmonized[[i]]
-    if (is.null(z)) next
-    group <- groups[i, ]
-    a <- g[g_index[[as.character(group$locus)]] %||% integer(), ]
-    b <- e[e_index[[e_group[group_rows[i]]]], ]
+  save_plot <- function(i, group, a, b, z) {
+    caller_device <- dev.cur()
     png(file.path(outdir, sprintf('locus_%03d.png', i)), width = 1500, height = 850, res = 150)
+    owned_device <- dev.cur()
+    on.exit({
+      tryCatch(dev.off(owned_device), finally = {
+        if (caller_device > 1L && caller_device %in% dev.list()) dev.set(caller_device)
+      })
+    }, add = TRUE)
     par(mfrow = c(1, 2), mar = c(5, 5, 4, 1))
     plot(a$pos/1e6, -log10(a$p), pch = 16, col = '#CCCCCC',
       xlab = 'Position (Mb)', ylab = '-log10(GWAS p)', main = as.character(group$locus))
@@ -164,7 +166,14 @@ run_coloc <- function(gwas, eqtl, metadata, config, outdir) {
     plot(b$pos/1e6, -log10(b$p), pch = 16, col = '#CCCCCC',
       xlab = 'Position (Mb)', ylab = '-log10(eQTL p)', main = paste(group$gene_id, group$tissue))
     points(z$pos/1e6, -log10(z$p_eqtl), pch = 16, col = '#B45F35')
-    dev.off()
+  }
+  for (i in seq_along(all_harmonized)) {
+    z <- all_harmonized[[i]]
+    if (is.null(z)) next
+    group <- groups[i, ]
+    a <- g[g_index[[as.character(group$locus)]] %||% integer(), ]
+    b <- e[e_index[[e_group[group_rows[i]]]], ]
+    save_plot(i, group, a, b, z)
   }
   write_tsv(bind_rows(qc), file.path(outdir, 'qc.tsv'))
   warnings <- if (length(warning_rows)) bind_rows(warning_rows) else data.frame(

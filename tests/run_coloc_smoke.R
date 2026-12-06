@@ -321,3 +321,38 @@ stopifnot(identical(unname(tools::md5sum(file.path(mixed_output, tables))),
           identical(unname(tools::md5sum(file.path(mixed_output, c('locus_002.png', 'locus_004.png')))),
                     unname(tools::md5sum(file.path(outdir, c('locus_001.png', 'locus_002.png'))))))
 cat('PASS: later model failure preserves output; deferred plots retain group indexes and content\n')
+
+# Cairo can open a PNG device before a later drawing error discovers a bad path.
+check_graphics_cleanup <- function() {
+  initial_devices <- dev.list(); initial_current <- dev.cur()
+  on.exit({
+    for (device in setdiff(dev.list(), initial_devices)) dev.off(device)
+    if (initial_current > 1L && initial_current %in% dev.list()) dev.set(initial_current)
+  }, add = TRUE)
+  pdf(NULL); pdf(NULL)
+  caller <- dev.cur(); caller_devices <- dev.list()
+  run_cairo <- run_coloc
+  cairo_environment <- new.env(parent = environment(run_coloc))
+  cairo_environment$png <- function(...) grDevices::png(..., type = 'cairo')
+  environment(run_cairo) <- cairo_environment
+  baseline <- tempfile('coloc-cairo-baseline-')
+  invisible(run_cairo(g, e, meta, config, baseline))
+  for (index in 1:2) {
+    dev.set(caller)
+    rejected <- tempfile('coloc-plot-failure-')
+    blocker <- file.path(rejected, sprintf('locus_%03d.png', index))
+    dir.create(blocker, recursive = TRUE)
+    must_fail(run_cairo(g, e, meta, config, rejected), basename(blocker))
+    stopifnot(identical(dev.list(), caller_devices), identical(dev.cur(), caller))
+  }
+  recovered <- tempfile('coloc-cairo-recovery-')
+  invisible(run_cairo(g, e, meta, config, recovered))
+  files <- list.files(baseline)
+  stopifnot(identical(dev.list(), caller_devices), identical(dev.cur(), caller),
+            identical(list.files(recovered), files),
+            identical(unname(tools::md5sum(file.path(baseline, files))),
+                      unname(tools::md5sum(file.path(recovered, files)))))
+}
+stopifnot(capabilities('cairo'))
+check_graphics_cleanup()
+cat('PASS: Cairo plot failures close owned devices, restore caller state and allow identical subsequent run\n')
