@@ -4,6 +4,46 @@ must_fail <- function(expr, expected) {
   stopifnot(inherits(err, 'error'),
             grepl(expected, conditionMessage(err), fixed = TRUE))
 }
+
+# Failed serialization or replacement must preserve the previous complete TSV.
+check_tsv_writes <- function() {
+  folder <- tempfile('tsv-write-'); dir.create(folder)
+  path <- file.path(folder, 'previous.tsv')
+  reference <- file.path(folder, 'reference.tsv')
+  blocked <- file.path(folder, 'directory.tsv'); dir.create(blocked)
+  good <- data.frame(label = c('대장', 'control'), value = c(.125, NA_real_))
+  write.table(good, reference, sep = '\t', quote = FALSE, row.names = FALSE,
+              na = 'NA', fileEncoding = 'UTF-8')
+  writeLines('PREVIOUS COMPLETE OUTPUT', path)
+  bytes <- function(file) readBin(file, 'raw', n = file.info(file)$size)
+  original <- bytes(path)
+  files <- list.files(folder, all.files = TRUE, no.. = TRUE)
+  unchanged <- function() stopifnot(identical(bytes(path), original),
+    identical(list.files(folder, all.files = TRUE, no.. = TRUE), files))
+  bad <- data.frame(id = 1); bad$nested <- list(c(1, 2))
+  must_fail(write_tsv(bad, path), 'EncodeElement')
+  unchanged()
+  invalid_utf8 <- rawToChar(as.raw(c(0x61, 0xff, 0x62))); Encoding(invalid_utf8) <- 'UTF-8'
+  bad <- data.frame(label = invalid_utf8)
+  fresh <- file.path(folder, 'fresh.tsv')
+  for (destination in c(path, fresh)) {
+    must_fail(write_tsv(bad, destination), 'output conversion')
+    unchanged()
+  }
+  must_fail(suppressWarnings(write_tsv(good, blocked)), 'Cannot save TSV')
+  unchanged()
+  stopifnot(dir.exists(blocked), !length(list.files(blocked, all.files = TRUE, no.. = TRUE)))
+  if (.Platform$OS.type == 'windows') {
+    connection <- file(path, 'rb')
+    tryCatch(must_fail(suppressWarnings(write_tsv(good, path)), 'Cannot save TSV'),
+             finally = close(connection))
+    unchanged()
+  }
+  write_tsv(good, path); write_tsv(good, fresh)
+  stopifnot(identical(bytes(path), bytes(reference)), identical(bytes(fresh), bytes(reference)),
+    identical(list.files(folder, all.files = TRUE, no.. = TRUE), sort(c(files, 'fresh.tsv'))))
+}
+check_tsv_writes()
 g <- data.frame(locus = 'L1', chr = 1, pos = 1:4, effect_allele = c('A','A','A','C'),
   other_allele = c('C','G','T','G'), beta = c(.2,.3,.1,.4), se = .05,
   p = c(.001,.002,.03,.01), build = 'GRCh38')
@@ -92,7 +132,7 @@ must_fail(run_coloc(bad, e, meta, config, outdir), 'Genome build mismatch')
 bad <- e; bad$build <- 'GRCh37'
 must_fail(run_coloc(g, bad, meta, config, outdir), 'Genome build mismatch')
 stopifnot(!dir.exists(outdir))
-checks <- c('allele flips', 'ambiguous SNP removal', 'invalid input', 'duplicates',
+checks <- c('TSV save safety', 'allele flips', 'ambiguous SNP removal', 'invalid input', 'duplicates',
   'identifier tuples', 'single chromosome per locus', 'empty overlap',
   'sdY per gene/tissue', 'prior settings', 'QC settings', 'full-region guard', 'strand guard',
   'source metadata guard', 'build guard')

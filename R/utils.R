@@ -1,8 +1,14 @@
 `%||%` <- function(x, y) if (is.null(x) || !length(x)) y else x
 write_tsv <- function(x, path) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  write.table(x, path, sep = '\t', quote = FALSE, row.names = FALSE,
-              na = 'NA', fileEncoding = 'UTF-8')
+  staged <- tempfile('.write_tsv-', tmpdir = dirname(path))
+  on.exit(unlink(staged), add = TRUE)
+  withCallingHandlers(
+    write.table(x, staged, sep = '\t', quote = FALSE, row.names = FALSE,
+                na = 'NA', fileEncoding = 'UTF-8'),
+    warning = function(w) stop(conditionMessage(w), call. = FALSE)
+  )
+  if (!file.rename(staged, path)) stop('Cannot save TSV: ', path)
 }
 read_tsv <- function(path, colClasses = NA) read.delim(path, stringsAsFactors = FALSE,
   check.names = FALSE, fileEncoding = 'UTF-8', quote = '', comment.char = '', colClasses = colClasses)
