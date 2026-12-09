@@ -147,6 +147,15 @@ run_coloc <- function(gwas, eqtl, metadata, config, outdir) {
   if (!nrow(results) && file.exists(file.path(outdir, 'coloc_sensitivity.tsv'))) {
     stop('No eligible coloc groups. Existing output preserved; use a new output directory for QC.')
   }
+  planned <- c('qc.tsv', 'warnings.tsv')
+  if (nrow(results)) {
+    plot_indices <- which(!vapply(all_harmonized, is.null, logical(1)))
+    planned <- c(planned, 'coloc_sensitivity.tsv', 'harmonized.tsv',
+                 'analysis_settings.rds', 'sessionInfo.txt', sprintf('locus_%03d.png', plot_indices))
+  }
+  blocked <- file.path(outdir, planned)
+  blocked <- blocked[dir.exists(blocked)]
+  if (length(blocked)) stop('Output path is a directory: ', paste(blocked, collapse = ', '))
   # Save plots only after all model fits and posterior checks have succeeded.
   save_plot <- function(i, group, a, b, z) {
     caller_device <- dev.cur()

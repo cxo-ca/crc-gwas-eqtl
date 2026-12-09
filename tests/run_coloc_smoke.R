@@ -333,18 +333,31 @@ check_graphics_cleanup <- function() {
   caller <- dev.cur(); caller_devices <- dev.list()
   run_cairo <- run_coloc
   cairo_environment <- new.env(parent = environment(run_coloc))
-  cairo_environment$png <- function(...) grDevices::png(..., type = 'cairo')
+  cairo_environment$failure_index <- NULL
+  cairo_environment$opened <- 0L
+  cairo_environment$png <- function(filename, ...) {
+    if (!is.null(cairo_environment$failure_index) &&
+        basename(filename) == sprintf('locus_%03d.png', cairo_environment$failure_index)) {
+      filename <- file.path(dirname(filename), 'device-failure', basename(filename))
+    }
+    result <- grDevices::png(filename, ..., type = 'cairo')
+    cairo_environment$opened <- cairo_environment$opened + 1L
+    invisible(result)
+  }
   environment(run_cairo) <- cairo_environment
   baseline <- tempfile('coloc-cairo-baseline-')
   invisible(run_cairo(g, e, meta, config, baseline))
   for (index in 1:2) {
     dev.set(caller)
     rejected <- tempfile('coloc-plot-failure-')
-    blocker <- file.path(rejected, sprintf('locus_%03d.png', index))
+    blocker <- file.path(rejected, 'device-failure', sprintf('locus_%03d.png', index))
     dir.create(blocker, recursive = TRUE)
-    must_fail(run_cairo(g, e, meta, config, rejected), basename(blocker))
-    stopifnot(identical(dev.list(), caller_devices), identical(dev.cur(), caller))
+    cairo_environment$failure_index <- index; cairo_environment$opened <- 0L
+    must_fail(run_cairo(g, e, meta, config, rejected), 'device-failure')
+    stopifnot(cairo_environment$opened == index,
+              identical(dev.list(), caller_devices), identical(dev.cur(), caller))
   }
+  cairo_environment$failure_index <- NULL
   recovered <- tempfile('coloc-cairo-recovery-')
   invisible(run_cairo(g, e, meta, config, recovered))
   files <- list.files(baseline)
@@ -356,3 +369,45 @@ check_graphics_cleanup <- function() {
 stopifnot(capabilities('cairo'))
 check_graphics_cleanup()
 cat('PASS: Cairo plot failures close owned devices, restore caller state and allow identical subsequent run\n')
+
+# Detect directory collisions before any artifact can replace a prior run.
+snapshot <- function(folder) {
+  paths <- list.files(folder, recursive = TRUE, all.files = TRUE, full.names = TRUE,
+                      include.dirs = TRUE, no.. = TRUE)
+  list(paths = paths, hashes = tools::md5sum(paths[!dir.exists(paths)]))
+}
+changed_g <- g; changed_g$p <- sqrt(changed_g$p)
+for (target in c('qc.tsv', 'warnings.tsv', 'coloc_sensitivity.tsv', 'harmonized.tsv',
+                 'analysis_settings.rds', 'sessionInfo.txt', 'locus_001.png', 'locus_002.png')) {
+  rejected <- tempfile('coloc-output-collision-'); dir.create(rejected)
+  stopifnot(all(file.copy(list.files(outdir, full.names = TRUE), rejected)))
+  blocker <- file.path(rejected, target)
+  unlink(blocker); dir.create(blocker)
+  writeLines('KEEP DIRECTORY CONTENT', file.path(blocker, 'keep.txt'))
+  before <- snapshot(rejected)
+  must_fail(suppressWarnings(run_coloc(changed_g, e, meta, config, rejected)), target)
+  stopifnot(identical(before, snapshot(rejected)))
+}
+skipped_input <- head(one_gene, config$min_shared_snps - 1L)
+rejected <- tempfile('coloc-qc-collision-')
+dir.create(file.path(rejected, 'warnings.tsv'), recursive = TRUE)
+writeLines('KEEP OLD QC', file.path(rejected, 'qc.tsv'))
+before <- snapshot(rejected)
+must_fail(suppressWarnings(run_coloc(g, skipped_input, meta, config, rejected)), 'warnings.tsv')
+stopifnot(identical(before, snapshot(rejected)))
+# Artifacts that this run will not write must not prevent diagnostic QC.
+diagnostic <- tempfile('coloc-unplanned-directory-')
+dir.create(file.path(diagnostic, 'sessionInfo.txt'), recursive = TRUE)
+must_fail(run_coloc(g, skipped_input, meta, config, diagnostic), 'No eligible coloc groups.')
+stopifnot(dir.exists(file.path(diagnostic, 'sessionInfo.txt')),
+          setequal(list.files(diagnostic), c('qc.tsv', 'warnings.tsv', 'sessionInfo.txt')))
+for (index in c(1L, 3L, 5L)) {
+  dir.create(file.path(mixed_output, sprintf('locus_%03d.png', index)))
+}
+fit <- run_coloc(g, mixed, meta, config, mixed_output)
+plot_paths <- list.files(mixed_output, pattern = '^locus_[0-9]+[.]png$', full.names = TRUE)
+stopifnot(nrow(fit) == 6L,
+          identical(basename(plot_paths[!dir.exists(plot_paths)]), c('locus_002.png', 'locus_004.png')),
+          identical(basename(plot_paths[dir.exists(plot_paths)]),
+                    c('locus_001.png', 'locus_003.png', 'locus_005.png')))
+cat('PASS: planned output directory collisions preserve files; unplanned paths allow QC\n')
