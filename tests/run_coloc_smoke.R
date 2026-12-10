@@ -260,6 +260,54 @@ for (hypothesis in paste0('PP_H', 0:4)) {
 }
 cat('PASS: user-input script preserves literal identifiers and matches separate fits\n')
 
+# An all-T allele column must stay nucleotide text, not logical TRUE.
+for (t_column in c('effect_allele', 'other_allele')) {
+  for (flip in c(FALSE, TRUE)) {
+    allele_g <- g; allele_e <- one_gene
+    allele_g$effect_allele <- 'C'; allele_g$other_allele <- 'C'
+    allele_g[[t_column]] <- 'T'
+    allele_e$effect_allele <- if (flip) allele_g$other_allele else allele_g$effect_allele
+    allele_e$other_allele <- if (flip) allele_g$effect_allele else allele_g$other_allele
+    if (flip) allele_e$beta <- -allele_e$beta
+    reference <- run_coloc(allele_g, allele_e, meta, config, tempfile('coloc-T-reference-'))
+    project <- tempfile('coloc-T-input-'); dir.create(project)
+    for (path in c('R/bootstrap.R', 'R/utils.R', 'R/coloc_pipeline.R', 'config.R',
+                   'scripts/04_run_coloc.R')) {
+      destination <- file.path(project, path)
+      dir.create(dirname(destination), recursive = TRUE, showWarnings = FALSE)
+      stopifnot(file.copy(path, destination))
+    }
+    write_tsv(allele_g, file.path(project, 'data/input/gwas.tsv'))
+    write_tsv(allele_e, file.path(project, 'data/input/eqtl.tsv'))
+    writeLines(c('metadata <-', capture.output(dput(meta))), file.path(project, 'data/input/metadata.R'))
+    run_entrypoint(project)
+    outputs <- list.dirs(file.path(project, 'results/coloc'), recursive = FALSE, full.names = TRUE)
+    stopifnot(length(outputs) == 1L)
+    fit <- read_tsv(file.path(outputs, 'coloc_sensitivity.tsv'))
+    qc <- read_tsv(file.path(outputs, 'qc.tsv'))
+    aligned <- read_tsv(file.path(outputs, 'harmonized.tsv'), colClasses = c(
+      effect_allele_gwas = 'character', other_allele_gwas = 'character',
+      effect_allele_eqtl = 'character', other_allele_eqtl = 'character'))
+    stopifnot(nrow(fit) == 3L, all(fit$nsnps == 240L), nrow(qc) == 1L,
+              qc$n_shared == 240L, qc$n_gwas_excluded_alleles == 0L,
+              qc$n_eqtl_excluded_alleles == 0L, qc$n_flipped == if (flip) 240L else 0L,
+              nrow(aligned) == 240L, all(aligned$allele_flipped == flip),
+              identical(aligned$effect_allele_gwas, allele_g$effect_allele),
+              identical(aligned$other_allele_gwas, allele_g$other_allele),
+              identical(aligned$effect_allele_eqtl, allele_e$effect_allele),
+              identical(aligned$other_allele_eqtl, allele_e$other_allele),
+              isTRUE(all.equal(aligned$beta_eqtl_aligned, one_gene$beta, tolerance = 1e-12)))
+    comparison <- merge(fit, reference, by = keys, suffixes = c('_entry', '_reference'))
+    stopifnot(nrow(comparison) == 3L)
+    for (hypothesis in paste0('PP_H', 0:4)) {
+      observed <- comparison[[paste0(hypothesis, '_entry')]]
+      expected <- comparison[[paste0(hypothesis, '_reference')]]
+      stopifnot(all(is.finite(observed)), all(abs(observed - expected) <= 1e-10 * expected))
+    }
+  }
+}
+cat('PASS: user-input script retains all-T allele columns, aligned effects and reference posteriors\n')
+
 # Finite input fields can still yield NaN or unnormalized model posteriors.
 paths <- list.files(outdir, full.names = TRUE); before <- tools::md5sum(paths)
 for (trait in c('gwas', 'eqtl')) {
