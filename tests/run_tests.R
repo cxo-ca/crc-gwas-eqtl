@@ -49,6 +49,27 @@ g <- data.frame(locus = 'L1', chr = 1, pos = 1:4, effect_allele = c('A','A','A',
   p = c(.001,.002,.03,.01), build = 'GRCh38')
 e <- g; e$gene_id <- 'TEST'; e$tissue <- 'TEST'; e$sdY <- 1
 e$effect_allele[1] <- 'C'; e$other_allele[1] <- 'A'; e$beta[1] <- -.2
+# Duplicate required headers must never select the first conflicting column.
+invalid_columns <- list(gwas = list(), eqtl = list())
+for (kind in names(invalid_columns)) {
+  original <- if (kind == 'gwas') g else e
+  annotated <- original; annotated$source_note <- 'retained annotation'
+  stopifnot(identical(validate_stats(annotated, kind)$source_note, annotated$source_note))
+  for (field in c('beta', 'se', 'build', if (kind == 'eqtl') c('gene_id', 'tissue', 'sdY'))) {
+    bad <- cbind(original, original[field]); names(bad)[ncol(bad)] <- field
+    repeated <- bad
+    bad[[ncol(bad)]] <- if (is.numeric(original[[field]])) Inf else 'CONFLICTING'
+    path <- tempfile('duplicate-columns-', fileext = '.tsv')
+    write_tsv(bad, path)
+    parsed <- read_tsv(path)
+    stopifnot(identical(names(parsed), names(bad)))
+    message <- paste0(kind, ': duplicate required columns: ', field)
+    must_fail(validate_stats(parsed, kind), message)
+    must_fail(validate_stats(bad, kind), message)
+    must_fail(validate_stats(repeated, kind), message)
+    invalid_columns[[kind]][[field]] <- parsed
+  }
+}
 a <- validate_stats(g, 'gwas'); b <- validate_stats(e, 'eqtl')
 h <- harmonize_pair(a, b)
 stopifnot(nrow(h) == 2, sum(h$allele_flipped) == 1,
@@ -90,6 +111,22 @@ source('config.R')
 meta <- list(full_region_gwas = TRUE, full_region_eqtl = TRUE,
   allele_strand = 'forward', gwas_source = 'test', eqtl_source = 'test')
 outdir <- tempfile('rejected-coloc-')
+protected <- tempfile('preserved-coloc-'); dir.create(protected)
+sentinel <- file.path(protected, 'coloc_sensitivity.tsv')
+writeLines('PREVIOUS COMPLETE OUTPUT', sentinel)
+before <- tools::md5sum(sentinel)
+for (kind in names(invalid_columns)) {
+  for (field in names(invalid_columns[[kind]])) {
+    for (destination in c(outdir, protected)) {
+      must_fail(run_coloc(if (kind == 'gwas') invalid_columns[[kind]][[field]] else g,
+                          if (kind == 'eqtl') invalid_columns[[kind]][[field]] else e,
+                          meta, config, destination),
+                paste0(kind, ': duplicate required columns: ', field))
+      stopifnot(!dir.exists(outdir), identical(list.files(protected), basename(sentinel)),
+                identical(tools::md5sum(sentinel), before))
+    }
+  }
+}
 invalid_priors <- list(NULL, numeric(), NA_real_, NaN, Inf, -Inf, -1e-5,
                       c(1e-5, NA_real_), c(1e-5, -1e-5), '1e-5', TRUE, 1+0i, list(1e-5))
 for (priors in invalid_priors) {
@@ -133,6 +170,7 @@ bad <- e; bad$build <- 'GRCh37'
 must_fail(run_coloc(g, bad, meta, config, outdir), 'Genome build mismatch')
 stopifnot(!dir.exists(outdir))
 checks <- c('TSV save safety', 'allele flips', 'ambiguous SNP removal', 'invalid input', 'duplicates',
+  'duplicate required columns',
   'identifier tuples', 'single chromosome per locus', 'empty overlap',
   'sdY per gene/tissue', 'prior settings', 'QC settings', 'full-region guard', 'strand guard',
   'source metadata guard', 'build guard')

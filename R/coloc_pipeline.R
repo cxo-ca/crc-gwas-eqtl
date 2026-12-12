@@ -2,6 +2,8 @@ validate_stats <- function(d, kind) {
   required <- c('locus', 'chr', 'pos', 'effect_allele', 'other_allele',
                 'beta', 'se', 'p', 'build')
   if (kind == 'eqtl') required <- c(required, 'gene_id', 'tissue', 'sdY')
+  duplicates <- intersect(required, names(d)[duplicated(names(d))])
+  if (length(duplicates)) stop(kind, ': duplicate required columns: ', paste(duplicates, collapse = ', '))
   missing <- setdiff(required, names(d))
   if (length(missing)) stop(kind, ': missing columns: ', paste(missing, collapse = ', '))
   if (!nrow(d)) stop(kind, ': empty input')
