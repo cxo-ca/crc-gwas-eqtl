@@ -10,8 +10,20 @@ write_tsv <- function(x, path) {
   )
   if (!file.rename(staged, path)) stop('Cannot save TSV: ', path)
 }
-read_tsv <- function(path, colClasses = NA) read.delim(path, stringsAsFactors = FALSE,
-  check.names = FALSE, fileEncoding = 'UTF-8', quote = '', comment.char = '', colClasses = colClasses)
+read_tsv <- function(path, colClasses = NA) {
+  con <- file(path, 'rt', encoding = 'UTF-8')
+  on.exit(close(con), add = TRUE)
+  widths <- count.fields(con, sep = '\t', quote = '', comment.char = '', blank.lines.skip = FALSE)
+  rows <- which(widths > 0L)
+  if (length(rows)) {
+    expected <- widths[rows[1L]]
+    bad <- rows[widths[rows] != expected]
+    if (length(bad)) stop('TSV field count mismatch in ', path, ' at line ', bad[1L],
+                          ': expected ', expected, ', found ', widths[bad[1L]])
+  }
+  read.delim(path, stringsAsFactors = FALSE, check.names = FALSE, fileEncoding = 'UTF-8',
+             quote = '', comment.char = '', colClasses = colClasses)
+}
 bind_rows <- function(rows) {
   rows <- Filter(function(x) !is.null(x) && nrow(x) > 0, rows)
   if (!length(rows)) return(data.frame())

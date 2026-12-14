@@ -260,6 +260,24 @@ for (hypothesis in paste0('PP_H', 0:4)) {
 }
 cat('PASS: user-input script preserves literal identifiers and matches separate fits\n')
 
+# Ragged user input must fail before replacing files or making a new run folder.
+result_paths <- list.files(file.path(project, 'results/coloc'), recursive = TRUE, full.names = TRUE)
+result_hashes <- tools::md5sum(result_paths)
+run_folders <- list.dirs(file.path(project, 'results/coloc'), recursive = FALSE)
+for (trait in c('gwas', 'eqtl')) {
+  path <- file.path(project, 'data/input', paste0(trait, '.tsv'))
+  lines <- readLines(path, encoding = 'UTF-8')
+  writeLines(c(lines[1], paste0('DISCARDED_', seq_along(lines[-1]), '\t', lines[-1])),
+             path, useBytes = TRUE)
+  must_fail(run_entrypoint(project), paste0('TSV field count mismatch in data/input/', trait, '.tsv'))
+  stopifnot(identical(list.dirs(file.path(project, 'results/coloc'), recursive = FALSE), run_folders),
+            identical(list.files(file.path(project, 'results/coloc'), recursive = TRUE,
+                                 full.names = TRUE), result_paths),
+            identical(tools::md5sum(result_paths), result_hashes))
+  writeLines(lines, path, useBytes = TRUE)
+}
+cat('PASS: ragged user TSVs rejected before output; existing run files preserved\n')
+
 # An all-T allele column must stay nucleotide text, not logical TRUE.
 for (t_column in c('effect_allele', 'other_allele')) {
   for (flip in c(FALSE, TRUE)) {

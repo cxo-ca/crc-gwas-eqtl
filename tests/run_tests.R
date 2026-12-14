@@ -44,6 +44,35 @@ check_tsv_writes <- function() {
     identical(list.files(folder, all.files = TRUE, no.. = TRUE), sort(c(files, 'fresh.tsv'))))
 }
 check_tsv_writes()
+
+# Reject ragged physical rows before R can infer row names, pad or split them.
+check_tsv_reads <- function() {
+  path <- tempfile('tsv-read-', fileext = '.tsv')
+  malformed <- list(c('id\tvalue', 'DISCARDED\t01\t2'), c('id\tvalue', '01'),
+    c('id\tvalue', '01\t2\textra'), c('id\tvalue', rep('01\t2', 6L), '1\t3\textra'))
+  for (lines in malformed) {
+    writeLines(lines, path)
+    must_fail(read_tsv(path), paste0('TSV field count mismatch in ', path))
+  }
+  good <- data.frame(id = c('01', '1', ''), effect_allele = 'T', value = c(.2, NA, .3),
+                     note = c('대장 # "literal', '', 'annotation'))
+  write_tsv(good, path)
+  lines <- c('', readLines(path, encoding = 'UTF-8'), '')
+  classes <- c(id = 'character', effect_allele = 'character')
+  for (ending in c('\n', '\r\n')) {
+    writeLines(lines, path, sep = ending, useBytes = TRUE)
+    stopifnot(identical(read_tsv(path, colClasses = classes), good))
+  }
+  compressed <- paste0(path, '.gz')
+  con <- gzfile(compressed, 'wt', encoding = 'UTF-8')
+  tryCatch(writeLines(lines, con), finally = close(con))
+  stopifnot(identical(read_tsv(compressed, colClasses = classes), good))
+  writeLines(c('id\tvalue', '\t'), path)
+  stopifnot(nrow(read_tsv(path)) == 1L, all(is.na(read_tsv(path))))
+  write_tsv(good[0, ], path)
+  stopifnot(nrow(read_tsv(path)) == 0L, identical(names(read_tsv(path)), names(good)))
+}
+check_tsv_reads()
 g <- data.frame(locus = 'L1', chr = 1, pos = 1:4, effect_allele = c('A','A','A','C'),
   other_allele = c('C','G','T','G'), beta = c(.2,.3,.1,.4), se = .05,
   p = c(.001,.002,.03,.01), build = 'GRCh38')
@@ -169,7 +198,7 @@ must_fail(run_coloc(bad, e, meta, config, outdir), 'Genome build mismatch')
 bad <- e; bad$build <- 'GRCh37'
 must_fail(run_coloc(g, bad, meta, config, outdir), 'Genome build mismatch')
 stopifnot(!dir.exists(outdir))
-checks <- c('TSV save safety', 'allele flips', 'ambiguous SNP removal', 'invalid input', 'duplicates',
+checks <- c('TSV save safety', 'TSV row widths', 'allele flips', 'ambiguous SNP removal', 'invalid input', 'duplicates',
   'duplicate required columns',
   'identifier tuples', 'single chromosome per locus', 'empty overlap',
   'sdY per gene/tissue', 'prior settings', 'QC settings', 'full-region guard', 'strand guard',
