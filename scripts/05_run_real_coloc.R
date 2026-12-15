@@ -29,6 +29,8 @@ read_clean <- function(kind) {
   d <- read.delim(con, stringsAsFactors = FALSE, check.names = FALSE, quote = '', comment.char = '')
   cols <- c('locus', 'chr', 'pos', 'effect_allele', 'other_allele', 'beta', 'se', 'p', 'build',
             if (kind == 'eqtl') c('gene_id', 'tissue', 'sdY'))
+  duplicates <- intersect(cols, names(d)[duplicated(names(d))])
+  if (length(duplicates)) stop(kind, ': duplicate required columns: ', paste(duplicates, collapse = ', '))
   d[cols]
 }
 outdir <- file.path('results/coloc', paste0(format(Sys.time(), '%Y%m%d_%H%M%S'), '_real'))

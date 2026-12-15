@@ -99,6 +99,45 @@ for (kind in names(invalid_columns)) {
     invalid_columns[[kind]][[field]] <- parsed
   }
 }
+# Exercise the real compressed reader without running the analysis entry point.
+check_clean_reader <- function() {
+  definitions <- Filter(function(x) is.call(x) && identical(x[[1]], as.name('<-')) &&
+    identical(x[[2]], as.name('read_clean')), as.list(parse('scripts/05_run_real_coloc.R')))
+  stopifnot(length(definitions) == 1L)
+  reader <- new.env(parent = environment())
+  reader$base <- tempfile('cleaned-input-'); dir.create(reader$base)
+  eval(definitions[[1]], reader)
+  write_clean <- function(d, path) {
+    con <- gzfile(path, 'wt', encoding = 'UTF-8'); on.exit(close(con))
+    write.table(d, con, sep = '\t', quote = FALSE, row.names = FALSE, na = 'NA')
+  }
+  read_raw <- function(path) {
+    con <- gzfile(path, 'rt'); on.exit(close(con))
+    read.delim(con, stringsAsFactors = FALSE, check.names = FALSE, quote = '', comment.char = '')
+  }
+  for (kind in names(invalid_columns)) {
+    original <- if (kind == 'gwas') g else e
+    path <- file.path(reader$base, paste0(kind, '.cleaned.tsv.gz'))
+    for (field in names(invalid_columns[[kind]])) {
+      repeated <- cbind(original, original[field]); names(repeated)[ncol(repeated)] <- field
+      for (bad in list(invalid_columns[[kind]][[field]], repeated)) {
+        write_clean(bad, path)
+        must_fail(reader$read_clean(kind), paste0(kind, ': duplicate required columns: ', field))
+      }
+    }
+    original$chr <- paste0('chr', original$chr)
+    original$effect_allele <- tolower(original$effect_allele)
+    original$source_note <- NA_character_; original$key <- 'source annotation'
+    write_clean(original, path)
+    expected <- read_raw(path)[names(if (kind == 'gwas') g else e)]
+    actual <- reader$read_clean(kind)
+    stopifnot(identical(actual, expected), all(actual$chr == original$chr),
+              identical(actual$effect_allele, original$effect_allele),
+              !any(c('source_note', 'key') %in% names(actual)))
+  }
+}
+check_clean_reader()
+
 a <- validate_stats(g, 'gwas'); b <- validate_stats(e, 'eqtl')
 h <- harmonize_pair(a, b)
 stopifnot(nrow(h) == 2, sum(h$allele_flipped) == 1,
@@ -200,6 +239,7 @@ must_fail(run_coloc(g, bad, meta, config, outdir), 'Genome build mismatch')
 stopifnot(!dir.exists(outdir))
 checks <- c('TSV save safety', 'TSV row widths', 'allele flips', 'ambiguous SNP removal', 'invalid input', 'duplicates',
   'duplicate required columns',
+  'compressed input columns',
   'identifier tuples', 'single chromosome per locus', 'empty overlap',
   'sdY per gene/tissue', 'prior settings', 'QC settings', 'full-region guard', 'strand guard',
   'source metadata guard', 'build guard')
