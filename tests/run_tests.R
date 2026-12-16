@@ -138,6 +138,51 @@ check_clean_reader <- function() {
 }
 check_clean_reader()
 
+# Both production gzip boundaries must reject changes to physical row shape.
+check_gzip_shapes <- function() {
+  write_gz <- function(lines, path) {
+    con <- gzfile(path, 'wt', encoding = 'UTF-8'); on.exit(close(con))
+    writeLines(lines, con)
+  }
+  for (script in c('scripts/05_run_real_coloc.R', 'scripts/verify_harmonization.R')) {
+    name <- if (grepl('05_run', script, fixed = TRUE)) 'read_clean' else 'read_gz'
+    definitions <- Filter(function(x) is.call(x) && identical(x[[1]], as.name('<-')) &&
+      identical(x[[2]], as.name(name)), as.list(parse(script)))
+    stopifnot(length(definitions) == 1L)
+    reader <- new.env(parent = environment())
+    reader$base <- tempfile('gzip-shape-'); dir.create(reader$base)
+    eval(definitions[[1]], reader)
+    for (kind in c('gwas', 'eqtl')) {
+      original <- if (kind == 'gwas') g else e
+      columns <- names(original)
+      original <- original[rep(seq_len(nrow(original)), 2L), ]; rownames(original) <- NULL
+      original$pos <- seq_len(nrow(original))
+      original$source_note <- c('대장 # "literal', rep('', nrow(original) - 1L))
+      text_path <- tempfile(fileext = '.tsv'); write_tsv(original, text_path)
+      lines <- readLines(text_path, encoding = 'UTF-8')
+      file <- paste0(kind, '.cleaned.tsv.gz'); path <- file.path(reader$base, file)
+      load <- function() if (name == 'read_clean') reader$read_clean(kind) else reader$read_gz(file)
+      short <- lines; short[2] <- sub('\t[^\t]*$', '', short[2])
+      malformed <- list(c(lines[1], paste0('DROPPED_', seq_along(lines[-1]), '\t', lines[-1])),
+                        short, c(lines[1:7], paste(lines[8], lines[9], sep = '\t')))
+      for (i in seq_along(malformed)) {
+        write_gz(malformed[[i]], path)
+        expected <- paste0('TSV field count mismatch in ', path, ' at line ', c(2L, 2L, 8L)[i],
+                           ': expected ', length(columns) + 1L, ', found ',
+                           c(length(columns) + 2L, length(columns), 2L * (length(columns) + 1L))[i])
+        must_fail(load(), expected)
+      }
+      write_gz(c('', lines, ''), path)
+      con <- gzfile(path, 'rt')
+      expected <- tryCatch(read.delim(con, stringsAsFactors = FALSE, check.names = FALSE,
+                                     quote = '', comment.char = ''), finally = close(con))
+      if (name == 'read_clean') expected <- expected[columns]
+      stopifnot(identical(load(), expected))
+    }
+  }
+}
+check_gzip_shapes()
+
 a <- validate_stats(g, 'gwas'); b <- validate_stats(e, 'eqtl')
 h <- harmonize_pair(a, b)
 stopifnot(nrow(h) == 2, sum(h$allele_flipped) == 1,
@@ -240,6 +285,7 @@ stopifnot(!dir.exists(outdir))
 checks <- c('TSV save safety', 'TSV row widths', 'allele flips', 'ambiguous SNP removal', 'invalid input', 'duplicates',
   'duplicate required columns',
   'compressed input columns',
+  'compressed input row widths',
   'identifier tuples', 'single chromosome per locus', 'empty overlap',
   'sdY per gene/tissue', 'prior settings', 'QC settings', 'full-region guard', 'strand guard',
   'source metadata guard', 'build guard')

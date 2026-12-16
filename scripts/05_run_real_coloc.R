@@ -24,9 +24,7 @@ metadata <- list(
     'SHROOM2 and GPR143 X-region GWAS absent; three gene/tissue groups skipped',
     'Shared coverage and ancestry/LD differences limit interpretation; not proof of causal mediation'))
 read_clean <- function(kind) {
-  con <- gzfile(file.path(base, paste0(kind, '.cleaned.tsv.gz')), 'rt')
-  on.exit(close(con))
-  d <- read.delim(con, stringsAsFactors = FALSE, check.names = FALSE, quote = '', comment.char = '')
+  d <- read_tsv(file.path(base, paste0(kind, '.cleaned.tsv.gz')))
   cols <- c('locus', 'chr', 'pos', 'effect_allele', 'other_allele', 'beta', 'se', 'p', 'build',
             if (kind == 'eqtl') c('gene_id', 'tissue', 'sdY'))
   duplicates <- intersect(cols, names(d)[duplicated(names(d))])

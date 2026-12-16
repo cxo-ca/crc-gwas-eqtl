@@ -3,11 +3,7 @@
 source('R/bootstrap.R'); source('R/utils.R'); source('R/coloc_pipeline.R')
 source('config.R')
 base <- 'data/processed/harmonization'
-read_gz <- function(name) {
-  con <- gzfile(file.path(base, name), 'rt')
-  on.exit(close(con))
-  read.delim(con, stringsAsFactors = FALSE, check.names = FALSE, quote = '', comment.char = '')
-}
+read_gz <- function(name) read_tsv(file.path(base, name))
 g <- validate_stats(read_gz('gwas.cleaned.tsv.gz'), 'gwas')
 e <- validate_stats(read_gz('eqtl.cleaned.tsv.gz'), 'eqtl')
 z <- read_gz('shared.aligned.tsv.gz')
