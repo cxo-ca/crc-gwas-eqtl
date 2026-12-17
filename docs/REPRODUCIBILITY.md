@@ -1,0 +1,119 @@
+# 대장암 공위치 분석 재현 안내
+
+[연구 개요](../README.md) · [자료 출처](SOURCES.md) · [최종 보고서 생성](FINAL_REPORT.md) · [GitHub 공개 범위](GITHUB_PUBLICATION.md)
+
+## 후보 비교표만 다시 만들기
+
+Python 3.11 이상과 저장소에 포함된 세 입력 파일로 오프라인에서 실행할 수 있습니다. 프로젝트 루트에서 아래 명령을 실행합니다.
+
+```powershell
+py scripts/build_candidate_followup.py
+```
+
+[유전자별 후보](../results/final/candidates.tsv), [조합별 결과](../results/final/candidate_groups.tsv), [문헌 대조 입력](../data/curated/crc_finemapping_2024.tsv)을 읽어 [유전자 비교표](../results/followup/candidate_review.tsv), [조합별 검토표](../results/followup/group_review.tsv), [입력 SHA-256과 집계](../results/followup/summary.json)를 갱신합니다. 기존 공위치 모형은 다시 실행하지 않습니다. 입력 체크섬은 파일 바이트를 기준으로 하므로 줄바꿈 형식이 달라지면 값도 달라집니다.
+
+## 실행 환경
+
+모든 명령은 프로젝트 루트에서 실행합니다. 아래는 **Rscript가 PATH에 등록된 Windows PowerShell** 예시이며, Python 명령은 `py`를 사용합니다. RStudio에서도 환경 준비 후 `crc-gwas-eqtl.Rproj`를 열고 분석용 R 스크립트를 `source()`로 실행할 수 있습니다.
+
+|구성|필요 조건|
+|---|---|
+|R 분석|R · `jsonlite`, `coloc`, `digest` · 기존 기록 환경은 R 4.6.1 / coloc 5.2.3|
+|Python 보고·검증|Python 3.11 이상 · 기본 보고·자료 처리 스크립트는 표준 라이브러리 사용|
+|한 장 요약 그림 생성|`matplotlib`, `numpy` · 맑은 고딕 등 생성 코드가 지원하는 한글 글꼴|
+|원본 자료 재수집|네트워크와 `curl.exe` · 기존 결과 열람·정제 자료 재분석에는 불필요|
+
+## 단계별 재분석
+
+### 환경 준비
+
+```powershell
+Rscript --vanilla scripts/setup.R --coloc
+Rscript --vanilla -e "source('R/bootstrap.R'); if (!requireNamespace('digest', quietly=TRUE)) install.packages('digest', lib=.libPaths()[1])"
+```
+
+`setup.R --coloc`는 `jsonlite`와 `coloc`를 준비하며, 두 번째 명령은 실제 자료 실행에 필요한 `digest`를 보완합니다. R 패키지는 프로젝트의 `.Rlib/`와 기존 라이브러리를 사용합니다. 버전은 `logs/package_versions.csv`와 실행별 `sessionInfo.txt`에 기록하지만 lockfile로 고정하지는 않습니다. 초기 설치에는 네트워크가 필요합니다.
+
+Rscript가 PATH에 없다면 설치된 경로로 바꾸어 실행하세요. 예시는 `& 'C:\Program Files\R\R-4.6.1\bin\Rscript.exe' --vanilla scripts/setup.R --coloc`입니다.
+
+### 저장된 자료로 초기 후보 탐색 재실행
+
+```powershell
+Rscript --vanilla run.R --offline
+```
+
+이 명령은 캐시를 읽는 `01_fetch_public.R`과 후보표를 만드는 `02_analyze_public.R`을 실행해 `results/public/`과 초기 보고서를 갱신합니다. 실제 공위치 분석이나 최종 보고서까지 실행하는 명령은 아닙니다. `--offline`을 빼면 없는 API 캐시만 내려받고 기존 캐시는 재사용합니다.
+
+### 정제 구간 통계로 실제 공위치 분석 재실행
+
+```powershell
+Rscript --vanilla scripts/05_run_real_coloc.R
+py scripts/report_real_coloc.py
+```
+
+저장소에 포함한 `data/processed/acquisition/`과 `data/processed/harmonization/`의 정제 자료를 사용합니다. 필요한 패키지가 있으면 추가 다운로드 없이 실행할 수 있습니다. 첫 명령은 `results/coloc/<실행시각>_real/`에 새 실행을 저장하고, 두 번째 명령은 posterior를 독립 검증한 뒤 공위치 보고서를 갱신합니다. 실행 위치는 `results/coloc/latest_real_run.txt`에 기록됩니다. 최종 후보표·최종 보고서는 이 명령으로 자동 갱신되지 않으며, 아래의 별도 실행 안내를 따릅니다.
+
+기본 연구·조직·기준은 [config.R](../config.R)에 있습니다. 초기 유의 변이 중첩표인 `results/public/`은 공위치 분석 입력이 아닙니다. 별도 자료를 분석하려면 [입력 규격](DATA_DICTIONARY.md)과 [metadata 예제](../data/input/metadata.example.R)를 확인하고 `scripts/04_run_coloc.R`을 사용하세요.
+
+### 한 장 연구 요약 그림 다시 만들기
+
+```powershell
+py -m pip install matplotlib numpy
+py scripts/plot_research_overview.py
+```
+
+보존된 최종 후보표를 읽어 `reports/overview/research_overview.png`와 PDF를 갱신합니다. 공위치 분석을 새로 수행하는 명령은 아닙니다.
+
+### 그 밖의 재현·검증
+
+|작업|실행 안내|
+|---|---|
+|원본 구간 자료·발현 SD 재수집|[자료 확보](DATA_ACQUISITION.md)|
+|QC·대립유전자 정렬 재생성|[기준 정렬](DATA_HARMONIZATION.md)|
+|원본 누락 점검·최종 보고서 재생성|[최종 보고서 실행 순서](FINAL_REPORT.md)|
+|R 입력·정렬 점검|`Rscript --vanilla tests/run_tests.R`|
+|Python 단위 테스트|`py -m unittest discover -s tests -p 'test_*.py'`|
+
+새로 복제한 저장소에는 대용량 원본 캐시 `data/raw/summary_statistics/`와 비압축 `results/coloc/*/harmonized.tsv`가 없습니다. 정제 자료를 이용한 위 재분석은 가능하지만, **원본 누락 감사와 기존 전체 해시 검증에는 제외 파일의 복구·재생성이 필요**합니다. 구간 원본·발현 자료의 오프라인 수집은 해당 원본 캐시가 이미 있을 때만 가능합니다. `results/demo/`는 합성 자료 결과이며 실제 후보표에 포함하지 않습니다.
+
+## 자동 검사와 검증 범위
+
+GitHub Actions는 `main` 푸시, PR, 수동 실행 시 합성 자료 검사를 수행합니다. [Python 단위 테스트](../.github/workflows/python-tests.yml)는 Ubuntu의 Python 3.11·3.14에서 실행합니다. [R 검사](../.github/workflows/r-tests.yml)의 기본 작업은 Ubuntu의 R 4.6.1에서 입력값과 대립유전자 정렬, 전체 구간·순방향 대립유전자·자료 출처·유전체 빌드 조건을 확인합니다. 이 기본 검사는 `coloc` 설치 없이 항상 실행하며, 예상한 오류 문구와 출력 디렉터리가 생성되지 않는지 확인합니다.
+
+두 R 작업은 설치할 패키지를 줄이기 위해 CI 실행기의 [APT 설정](../.github/apt-r-ci.conf)을 먼저 적용합니다. 명시한 패키지와 필수 의존성은 설치하고 권장 패키지의 자동 설치를 생략하며, 적용 여부를 확인합니다. 다운로드 재시도·응답 대기는 실행기의 미러 전환 정책을 사용하고 설정값을 로그에 기록합니다. 이 설정은 Ubuntu CI 실행기에만 적용됩니다.
+
+별도의 [R 모형 통합 검사](../tests/run_coloc_smoke.R)는 Ubuntu 24.04·R 4.6.1에서 `coloc 5.2.3`을 실제 실행합니다. [32개 패키지 버전 목록](../tests/coloc/package_versions.tsv)과 [2026-09-23 고정 저장소](https://packagemanager.posit.co/cran/2026-09-23)를 사용해 의존성을 설치하고 모든 버전을 확인합니다. 보존된 합성 입력의 6개 분석·30개 posterior를 상대 허용오차 `1e-10`으로 대조하며, 대립유전자 부호 정렬·QC도 검사합니다. 생성 파일은 R 임시 폴더에 저장합니다. 이 환경 목록은 CI 전용이며, 과거 연구 환경은 각 실행의 `sessionInfo.txt`에 별도로 보존합니다. 실제 자료 재분석은 CI에 포함하지 않습니다.
+
+고정된 R 통합 검사를 로컬에서 실행하려면 **별도 체크아웃**에서 아래 명령을 사용하세요. 설치 명령은 `.Rlib/`의 다른 버전 패키지를 목록의 버전으로 교체합니다. 지원 환경은 Windows의 R 4.6.1 또는 CI와 같은 Ubuntu 24.04·R 4.6.1이며, 첫 설치에는 네트워크가 필요합니다.
+
+```powershell
+Rscript --vanilla tests/coloc/setup.R
+Rscript --vanilla tests/run_coloc_smoke.R
+```
+
+[Python posterior 회귀 테스트](../tests/test_coloc_posteriors.py)는 보존된 [합성 입력](../results/demo/harmonized.tsv)과 [R 결과](../results/demo/coloc_sensitivity.tsv)를 사용해 독립 ABF·H0–H4 계산을 대조합니다. 공유·분리 신호 2개 조합의 사전확률 3개 설정, 총 6개 결과의 모든 posterior를 상대 허용오차 `1e-10`으로 확인하며, 별도의 1·2개 SNP 예제로 H3의 서로 다른 원인 변이 조합도 점검합니다. 기준 결과의 환경은 [R 4.6.1 / coloc 5.2.3 기록](../results/demo/sessionInfo.txt)에 있습니다. 추가 패키지 설치·네트워크·결과 파일 갱신 없이 실행하며, 현재 R 모형을 다시 실행하거나 실제 자료 분석을 재검증하는 검사는 아닙니다.
+
+## 핵심 작업과 확인 근거
+
+| 작업 | 구현·확인 내용 | 근거 |
+|---|---|---|
+| 공개 자료 수집 | GWAS·GTEx 구간 통계 확보, 출처·자료 가용성 기록 | [수집 코드](../scripts/acquire_regional_sumstats.py) · [확보 기록](DATA_ACQUISITION.md) |
+| 분석 입력 정렬 | 좌표·대립유전자 정렬, 중복·결측 QC, 공통 입력 구성 | [정렬 코드](../scripts/harmonize_regional_sumstats.py) · [QC·정렬 기준](DATA_HARMONIZATION.md) |
+| 통계 분석·계산 검증 | `coloc` 3개 prior 설정과 Python ABF·H0–H4 재계산 | [R 실행 코드](../scripts/05_run_real_coloc.R) · [Python 검증 코드](../scripts/report_real_coloc.py) · [검증 수치](../results/final/final_summary.json) |
+| 후보 추적·보고 | 미분석 후보도 보존, 원본 누락 대조, 후보별 제한과 보고서 기록 | [최종 후보표](../results/final/candidates.tsv) · [누락 점검](PREVIOUS_STAGE_AUDIT.md) · [최종 검증 기록](../results/final/final_validation.json) |
+
+## 결과·발표 자료 찾아보기
+
+|목적|자료|
+|---|---|
+|연구를 한눈에 보기|[한 장 요약 PNG](../reports/overview/research_overview.png) · [PDF](../reports/overview/research_overview.pdf)|
+|최종 결과와 해석 확인|[최종 보고서 Markdown](../reports/final_report.md) · [HTML](../reports/final_report.html)|
+|후보별 수치 확인|[전체 102개 유전자](../results/final/candidates.tsv) · [147개 조합·효과 방향·제한](../results/final/candidate_groups.tsv)|
+|후보별 후속 연구 확인|[문헌 대조와 검증 질문](../reports/candidate_followup.md) · [9개 유전자 비교표](../results/followup/candidate_review.tsv) · [11개 조합 검토표](../results/followup/group_review.tsv)|
+|공위치 분석 근거 확인|[방법·결과 문서](COLOC_RESULTS.md) · [검색 가능한 HTML 보고서](../reports/coloc_report.html)|
+|사전확률 민감도 보기|[우선 후보 11개 조합의 그림 PNG](../reports/final_candidate_sensitivity.png) · [PDF](../reports/final_candidate_sensitivity.pdf)|
+|처음 보는 사람에게 설명|[6쪽 소개 PDF](../reports/introduction/research_intro.pdf) · [웹 문서](../reports/introduction/research_intro.html) · [3분 설명문](../reports/introduction/research_intro_script.md)|
+|발표 자료 활용|[연구 발표 PowerPoint](../reports/presentation/GWAS_First_Lab_Presentation_CRC_completed.pptx)|
+|초기 중첩 탐색 확인|[초기 보고서](../reports/public_report.html) · [변이별 근거표](../results/public/variant_gene_evidence.tsv)|
+
+GitHub에서는 Markdown·PNG·PDF를 바로 살펴볼 수 있습니다. HTML 보고서는 저장소를 내려받은 뒤 브라우저에서 열면 표 검색과 상대 경로 링크를 사용할 수 있습니다.
