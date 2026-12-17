@@ -15,6 +15,15 @@
 
 ![공개자료 연결부터 후보 분류·조직별 지지·해석 제한까지 정리한 연구 요약](reports/overview/research_overview.png)
 
+## 최근 진행 — 2026-12-17
+
+후속 연구는 **후보별 문헌·생물학적 가설 → 누락 peak 품질·ancestry별 LD → 조건부 분석·독립 자료 검증** 순서로 진행합니다. 프로젝트를 갱신할 때마다 이 README에도 날짜·실제 변경·검증·한계·다음 과제를 함께 기록합니다. [진행 계획](docs/ANALYSIS_PLAN.md)에 우선순위와 선행 조건을 정리했습니다.
+
+- **오늘의 산출물:** 기존 A 분류 9개 유전자·11개 조합을 보존한 [후보별 검증 질문과 문헌 대조](reports/candidate_followup.md), [유전자 비교표](results/followup/candidate_review.tsv), [조합별 검토표](results/followup/group_review.tsv), [입력 SHA-256·집계](results/followup/summary.json)를 추가했습니다. `py scripts/build_candidate_followup.py`로 오프라인 재생성합니다.
+- **해석의 진전:** Chen 등(2024)의 주표 Tables 3–4를 정확한 유전자 기호로 대조해 ACTR1B·LRP1·LMOD1·ATF1을 Table 4에서 확인했습니다. ATF1은 proximal·mQTL 근거이며 eQTL 칸은 비어 있습니다. 같은 GWAS·GTEx 자료의 일치를 독립 재현으로 세지 않으며, 주표에서 찾지 못한 나머지 5개에 신규성을 부여하지 않습니다. 별칭·보충자료·기능 문헌 검토는 남아 있습니다.
+- **검증:** Python 단위 테스트 40개(새 비교표 검사 5개 포함), R 입력·정렬 검사 19개 범주, 고정 패키지 32개 버전 확인과 coloc 합성 자료 통합 검사(6개 분석·30개 posterior)를 통과했습니다. 새 표의 재생성 결과도 일치했습니다. 실제 자료의 전체 공위치 재분석·LD·SuSiE·독립 자료 검증은 이번에 실행하지 않았습니다.
+- **다음 작업:** 11개 A 조합 모두 최강 GWAS 변이가 공통 입력에 없습니다. 먼저 해당 8개 locus의 누락 peak를 원본 행·효과 대립유전자·빈도/INFO·표본 수 가용성으로 추적한 뒤, ancestry에 맞는 LD 자료를 준비합니다. 2026-09-23 기준선과 기존 탐색적 해석 범위는 유지합니다.
+
 ## 핵심 작업과 확인 근거
 
 | 작업 | 구현·확인 내용 | 근거 |
@@ -70,6 +79,7 @@
 |연구를 한눈에 보기|[한 장 요약 PNG](reports/overview/research_overview.png) · [PDF](reports/overview/research_overview.pdf)|
 |최종 결과와 해석 확인|[최종 보고서 Markdown](reports/final_report.md) · [HTML](reports/final_report.html)|
 |후보별 수치 확인|[전체 102개 유전자](results/final/candidates.tsv) · [147개 조합·효과 방향·제한](results/final/candidate_groups.tsv)|
+|후보별 후속 연구 확인|[문헌 대조와 검증 질문](reports/candidate_followup.md) · [9개 유전자 비교표](results/followup/candidate_review.tsv) · [11개 조합 검토표](results/followup/group_review.tsv)|
 |공위치 분석 근거 확인|[방법·결과 문서](docs/COLOC_RESULTS.md) · [검색 가능한 HTML 보고서](reports/coloc_report.html)|
 |사전확률 민감도 보기|[우선 후보 11개 조합의 그림 PNG](reports/final_candidate_sensitivity.png) · [PDF](reports/final_candidate_sensitivity.pdf)|
 |처음 보는 사람에게 설명|[6쪽 소개 PDF](reports/introduction/research_intro.pdf) · [웹 문서](reports/introduction/research_intro.html) · [3분 설명문](reports/introduction/research_intro_script.md)|
@@ -178,6 +188,7 @@ py scripts/plot_research_overview.py
 |`data/raw/`|공개 API 캐시와 출처 기록 · 대용량 구간 캐시는 제외|
 |`data/processed/`|후보 탐색 자료, 구간 통계, 정렬 결과와 체크섬|
 |`data/input/`|사용자 구간 요약통계 입력 위치와 metadata 예제|
+|`data/curated/`, `results/followup/`|범위를 명시한 문헌 대조 입력, 기준 후보표에서 재현한 후속 검토표|
 |`results/public/`, `results/coloc/`, `results/final/`|초기 후보, 실제 공위치 실행, 최종 후보·감사 기록|
 |`reports/`|최종 보고서, 연구 요약 그림, 소개 자료와 발표 자료|
 |`docs/`, `tests/`, `logs/`|방법·출처·실행 문서, 오류 방지 점검, 실행 환경 기록|
