@@ -12,6 +12,26 @@ py scripts/build_candidate_followup.py
 
 [유전자별 후보](../results/final/candidates.tsv), [조합별 결과](../results/final/candidate_groups.tsv), [문헌 대조 입력](../data/curated/crc_finemapping_2024.tsv)을 읽어 [유전자 비교표](../results/followup/candidate_review.tsv), [조합별 검토표](../results/followup/group_review.tsv), [입력 SHA-256과 집계](../results/followup/summary.json)를 갱신합니다. 기존 공위치 모형은 다시 실행하지 않습니다. 입력 체크섬은 파일 바이트를 기준으로 하므로 줄바꿈 형식이 달라지면 값도 달라집니다.
 
+## 누락된 GWAS 변이와 공통 입력의 순위 확인
+
+Python 3.11 이상에서 첫 명령만 실행하면 저장소 안의 자료로 [11개 조합의 검증표](../results/followup/candidate_peak_qc.tsv)를 다시 만듭니다. [검증 코드](../scripts/audit_candidate_peaks.py)는 조합별 검토표와 [기존 누락 감사](../results/final/missing_peak_audit.tsv)를 구간·버전 포함 유전자 ID·조직으로 연결합니다. `missing_trait=eqtl`은 GWAS 변이가 eQTL 쪽에 없는 경우입니다. `regional_row`는 [수집 GWAS 표](../data/processed/acquisition/gwas.regional.tsv.gz)에서 헤더를 제외하고 1부터 센 행 번호입니다. 순위는 [정제 GWAS](../data/processed/harmonization/gwas.cleaned.tsv.gz)와 [공통 입력](../data/processed/harmonization/shared.aligned.tsv.gz)으로 계산합니다.
+
+```powershell
+py scripts/audit_candidate_peaks.py
+py scripts/audit_candidate_peaks.py --source online
+py scripts/audit_candidate_peaks.py --source cached
+```
+
+두 번째 명령은 [공개 원본](DATA_ACQUISITION.md)의 해당 위치와 대조 변이를 색인으로 확인합니다. Windows의 `curl.exe`로 필요한 범위만 받아 `data/raw/summary_statistics/peak_validation/`에 저장하고 기존 캐시는 재사용합니다. 세 번째 명령은 이 캐시로만 같은 검사를 반복합니다. 세 명령은 같은 표를 생성하며 공위치 모형을 다시 추정하지 않습니다.
+
+[2026-12-19 대조](../reports/candidate_peak_qc.md)에 사용한 Tabix 색인의 SHA-256은 아래와 같습니다. 전체 요약통계 파일의 체크섬은 검증하지 않았습니다.
+
+| 자료 | 색인 SHA-256 |
+| --- | --- |
+| GCST90129505.h | `a4d053d459fefe96ccc54a1705b214bdf03953a4b61134f5b73241bfdea553aa` |
+| GTEx v8 Colon_Sigmoid | `d657eaf121e28dda8f300ae6365194b70640de7b2bfefe77a3ff717339510c7d` |
+| GTEx v8 Colon_Transverse | `85879c81902e77a52afaf1b01cc08d29044ffca2995bc84cdea726ec634ef54f` |
+
 ## 실행 환경
 
 모든 명령은 프로젝트 루트에서 실행합니다. 아래는 **Rscript가 PATH에 등록된 Windows PowerShell** 예시이며, Python 명령은 `py`를 사용합니다. RStudio에서도 환경 준비 후 `crc-gwas-eqtl.Rproj`를 열고 분석용 R 스크립트를 `source()`로 실행할 수 있습니다.
