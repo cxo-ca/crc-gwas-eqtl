@@ -27,9 +27,9 @@
 
 ## 공통 입력의 한계와 다음 검증
 
-[144개 조합 중 137개](docs/PREVIOUS_STAGE_AUDIT.md)에서 구간 내 가장 강한 GWAS 변이가 빠졌습니다. [우선 후보 8개 구간의 원본을 대조](reports/candidate_peak_qc.md)한 결과, 해당 위치는 GTEx 대장 eQTL 자료에 없었습니다. 공통 입력에서 가장 강한 GWAS 변이는 구간 전체에서 **6~25위**였습니다.
+[144개 조합 중 137개](docs/PREVIOUS_STAGE_AUDIT.md)에서 구간 내 가장 강한 GWAS 변이가 빠졌습니다. [우선 후보 8개 구간](reports/candidate_peak_qc.md)에서 공위치 분석에 들어간 가장 강한 GWAS 변이는 구간 전체에서 **6~25위**였습니다.
 
-GWAS 원본에서 1위 변이 8개의 효과 대립유전자 빈도는 모두 결측이었습니다. 다음에는 [연구 계획](docs/ANALYSIS_PLAN.md)에 따라 변이별 품질 정보와 유럽·동아시아 집단별 연관불균형(LD) 자료를 검토합니다.
+**LMOD1** 구간에서는 [GWAS 1~24위 변이](results/followup/lmod1_coverage.tsv)의 좌표가 모두 GTEx v8 S상결장 eQTL 원본에 없었습니다. 두 자료에 공통으로 나타난 첫 변이는 25위(`rs12137232`)였습니다. [다음 검증](docs/ANALYSIS_PLAN.md)에서는 누락된 변이의 빈도·품질 정보와 유럽·동아시아 집단별 연관불균형(LD) 자료를 검토합니다.
 
 ## 실행 환경과 재분석
 

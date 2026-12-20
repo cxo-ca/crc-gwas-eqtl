@@ -32,6 +32,26 @@ py scripts/audit_candidate_peaks.py --source cached
 | GTEx v8 Colon_Sigmoid | `d657eaf121e28dda8f300ae6365194b70640de7b2bfefe77a3ff717339510c7d` |
 | GTEx v8 Colon_Transverse | `85879c81902e77a52afaf1b01cc08d29044ffca2995bc84cdea726ec634ef54f` |
 
+### LMOD1 구간 전체에서 누락 단계 확인
+
+[LMOD1 검증 코드](../scripts/audit_lmod1_coverage.py)는 같은 색인과 캐시를 사용합니다. 첫 명령은 필요한 구간을 내려받거나 캐시를 재사용합니다. 두 번째는 네트워크 없이 같은 구간을 재검증하며 캐시가 부족하면 중단합니다.
+
+```powershell
+py scripts/audit_lmod1_coverage.py --source online
+py scripts/audit_lmod1_coverage.py --source cached
+```
+
+두 명령은 각각 정제 GWAS 6,467개 전체의 분류별 개수를 출력합니다. [상세 표](../results/followup/lmod1_coverage.tsv)는 H4 대표 변이까지의 1~28위와 위치가 같아도 대립유전자 쌍이 달랐던 4,162위를 담습니다. `eqtl_position_rows`, `eqtl_allele_rows`, `eqtl_gene_rows`는 각각 같은 위치, 같은 대립유전자 쌍, 같은 쌍과 LMOD1이 확인된 원본 행 수입니다. GTEx 원본의 유전자 ID는 버전 접미사를 제외해 연결하고 저장소 내부에서는 버전·구간·조직을 모두 대조합니다.
+
+2026-12-21에 확인한 GRCh38 chr1:201,416,318–202,416,318의 SHA-256입니다. 헤더를 제외한 색인 조회 결과를 원래 순서대로 각 행 끝에 LF를 붙여 UTF-8로 계산했습니다.
+
+| 자료 | 조회 행 수 | 구간 SHA-256 |
+| --- | ---: | --- |
+| GCST90129505.h | 7,477 | `ef1f281e811e4beab68e637f2bfe55dd4307c1417468f1b93591f284c457c858` |
+| GTEx v8 Colon_Sigmoid | 148,654 | `006b6d27724a45302019b9eaf4828b99e7451d3e15a02b42fea9678988d1bc10` |
+
+별도로 [GWAS Catalog 제출 파일 목록](https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/GCST90129001-GCST90130000/GCST90129505/)에서 `GCST90129505_buildGRCh37.tsv`의 첫 65,536바이트만 받아 헤더 9개 열을 확인했습니다. GRCh37의 좌표나 통계량을 GRCh38 분석에 합치지 않았습니다.
+
 ## 실행 환경
 
 모든 명령은 프로젝트 루트에서 실행합니다. 아래는 **Rscript가 PATH에 등록된 Windows PowerShell** 예시이며, Python 명령은 `py`를 사용합니다. RStudio에서도 환경 준비 후 `crc-gwas-eqtl.Rproj`를 열고 분석용 R 스크립트를 `source()`로 실행할 수 있습니다.
