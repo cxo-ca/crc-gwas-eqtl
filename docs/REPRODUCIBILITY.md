@@ -52,6 +52,25 @@ py scripts/audit_lmod1_coverage.py --source cached
 
 별도로 [GWAS Catalog 제출 파일 목록](https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/GCST90129001-GCST90130000/GCST90129505/)에서 `GCST90129505_buildGRCh37.tsv`의 첫 65,536바이트만 받아 헤더 9개 열을 확인했습니다. GRCh37의 좌표나 통계량을 GRCh38 분석에 합치지 않았습니다.
 
+### 원논문 보충표와 GWAS 변이 대조
+
+Python 3.11 이상에서 [출판사 보충표](https://doi.org/10.1038/s41588-022-01222-9)를 저장소 밖에 받은 뒤 [검증 코드](../scripts/audit_gwas_supplement.py)를 실행합니다. 사용자 파일이 이미 있으면 아래 다운로드를 건너뜁니다.
+
+```powershell
+$book = "../41588_2022_1222_MOESM3_ESM.xlsx"
+if (-not (Test-Path -LiteralPath $book)) {
+    curl.exe -fSL "https://static-content.springer.com/esm/art%3A10.1038%2Fs41588-022-01222-9/MediaObjects/41588_2022_1222_MOESM3_ESM.xlsx" -o $book
+}
+py scripts/audit_gwas_supplement.py $book --source online
+py scripts/audit_gwas_supplement.py $book --source cached
+```
+
+2026-12-21에 확인한 XLSX의 SHA-256은 `8c01f6ace7542e30debbe37a69830a088c4d10e86bb18b06f2fd5cbaf37e8558`입니다. 파일과 위 GCST90129505.h 색인의 체크섬을 고정했습니다. `online`은 기존 캐시를 재사용하며 부족한 GWAS 범위만 요청합니다. `cached`는 같은 보충표와 로컬 캐시만 사용합니다.
+
+[검증표](../results/followup/gwas_supplement.tsv)의 `missing`은 8개 구간의 1위와 LMOD1 1~24위의 합집합, `lead`는 구간 설정에 쓴 대조 변이입니다. GRCh38의 위치·대립유전자 쌍으로 공개 GWAS 행을 찾고 제출 식별자 `Variant_id`에서 GRCh37 위치를 읽습니다. `rsid_cells`는 ST1~ST21 셀 값에서 rsID 전체가 일치한 주소입니다. 누락 변이는 GRCh37 위치 숫자도 ST2 C5:C54, ST3 C6:C55, ST4 B4:C208에서 대조합니다. 쉼표를 제거하고 ST4의 C열에서는 위치를 추출합니다. 원본 표에 저장되지 않은 정밀도나 과거 rsID 별칭까지 복원하지 않습니다.
+
+`st4_pos`는 B열에 저장된 값입니다. 대조 변이의 일치 여부는 C~G열의 제출 식별자·rsID·대립유전자·효과 방향으로 검증합니다. `eaf`는 공개 GWAS의 효과 대립유전자 빈도이고 `st3_raf_*`는 논문의 위험 대립유전자 빈도입니다. [좌표 차이와 해석 범위](../reports/candidate_peak_qc.md#원논문에서-확인한-변이별-품질)를 참고하세요.
+
 ## 실행 환경
 
 모든 명령은 프로젝트 루트에서 실행합니다. 아래는 **Rscript가 PATH에 등록된 Windows PowerShell** 예시이며, Python 명령은 `py`를 사용합니다. RStudio에서도 환경 준비 후 `crc-gwas-eqtl.Rproj`를 열고 분석용 R 스크립트를 `source()`로 실행할 수 있습니다.

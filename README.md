@@ -27,9 +27,9 @@
 
 ## 공통 입력의 한계와 다음 검증
 
-[144개 조합 중 137개](docs/PREVIOUS_STAGE_AUDIT.md)에서 구간 내 가장 강한 GWAS 변이가 빠졌습니다. [우선 후보 8개 구간](reports/candidate_peak_qc.md)에서 공위치 분석에 들어간 가장 강한 GWAS 변이는 구간 전체에서 **6~25위**였습니다.
+[144개 조합 중 137개](docs/PREVIOUS_STAGE_AUDIT.md)에서 구간 내 GWAS 1위 변이가 빠졌습니다. [후보 8개 구간](reports/candidate_peak_qc.md)에서 분석에 포함된 가장 강한 GWAS 변이는 구간 전체에서 6~25위였습니다. **LMOD1**은 [1~24위의 좌표](results/followup/lmod1_coverage.tsv)가 모두 GTEx S상결장 자료에 없어 두 자료의 첫 공통 변이가 25위(`rs12137232`)였습니다.
 
-**LMOD1** 구간에서는 [GWAS 1~24위 변이](results/followup/lmod1_coverage.tsv)의 좌표가 모두 GTEx v8 S상결장 eQTL 원본에 없었습니다. 두 자료에 공통으로 나타난 첫 변이는 25위(`rs12137232`)였습니다. [다음 검증](docs/ANALYSIS_PLAN.md)에서는 누락된 변이의 빈도·품질 정보와 유럽·동아시아 집단별 연관불균형(LD) 자료를 검토합니다.
+[원논문 보충표](reports/candidate_peak_qc.md#원논문에서-확인한-변이별-품질)에서 구간 설정에 쓴 대조 변이 8개를 모두 찾았습니다. 반면 각 구간 1위와 LMOD1 1~24위에서 중복을 뺀 **누락 변이 31개**의 빈도와 대치 품질은 확인할 수 없었습니다. [다음 단계](docs/ANALYSIS_PLAN.md)에서는 유럽·동아시아 집단별 연관불균형(LD) 자료에 누락 변이와 공통 변이가 함께 있는지 확인합니다.
 
 ## 실행 환경과 재분석
 
