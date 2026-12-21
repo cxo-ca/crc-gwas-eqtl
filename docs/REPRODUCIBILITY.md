@@ -12,6 +12,21 @@ py scripts/build_candidate_followup.py
 
 [유전자별 후보](../results/final/candidates.tsv), [조합별 결과](../results/final/candidate_groups.tsv), [문헌 대조 입력](../data/curated/crc_finemapping_2024.tsv)을 읽어 [유전자 비교표](../results/followup/candidate_review.tsv), [조합별 검토표](../results/followup/group_review.tsv), [입력 SHA-256과 집계](../results/followup/summary.json)를 갱신합니다. 기존 공위치 모형은 다시 실행하지 않습니다. 입력 체크섬은 파일 바이트를 기준으로 하므로 줄바꿈 형식이 달라지면 값도 달라집니다.
 
+## 세 유전자의 조직별 공위치 비교
+
+프로젝트 루트에서 R 4.6.1과 `coloc` 5.2.3으로 실행했습니다. 아래의 R 모형 통합 검사용 환경을 그대로 사용할 수 있습니다. 분석 입력은 저장소에 포함돼 있습니다.
+
+```powershell
+Rscript --vanilla scripts/compare_tissue_signals.R
+py -B -m unittest discover -s tests -p 'test_tissue_signals.py'
+```
+
+[R 코드](../scripts/compare_tissue_signals.R)는 [정렬 입력](../data/processed/harmonization/shared.aligned.tsv.gz)에서 [전체 조합 목록](../results/final/candidate_groups.tsv)의 구간·버전 포함 유전자 ID·조직으로 행을 찾습니다. LINC02044와 ACTR1B는 각각 S상결장과 횡행결장에 같은 변이와 GWAS 통계가 들어갔는지 대조합니다. LMOD1은 S상결장만 포함합니다.
+
+`coloc.abf`로 p1과 p2는 10⁻⁴, p12는 10⁻⁶·10⁻⁵·10⁻⁴로 설정해 총 15회 다시 계산합니다. [기존 H0~H4](../results/coloc/20260923_094957_real/coloc_sensitivity.tsv) 및 H4 조건부 대표 변이와 일치하는지 확인한 뒤 [조직별 비교표](../results/followup/tissue_signals.tsv)만 씁니다. 표의 H0~H4는 검증한 기존 값을 사용합니다. `snp_pp_given_h4`는 H4를 가정할 때 대표 변이에 부여되는 확률이고, `eqtl_p_rank`는 공통 변이 중 대표 변이보다 eQTL p값이 작은 변이 수에 1을 더한 값입니다.
+
+[Python 검사](../tests/test_tissue_signals.py)는 [입력 체크섬](../results/coloc/20260923_094957_real/input_sha256.tsv)을 확인하고, 정렬 자료로 대표 변이·순위·사후확률을 독립적으로 계산합니다. 사후확률은 절대 오차 10⁻¹⁰ 이내에서 비교합니다. [해석과 한계](../reports/tissue_signals.md)를 함께 확인하세요.
+
 ## 누락된 GWAS 변이와 공통 입력의 순위 확인
 
 Python 3.11 이상에서 첫 명령만 실행하면 저장소 안의 자료로 [11개 조합의 검증표](../results/followup/candidate_peak_qc.tsv)를 다시 만듭니다. [검증 코드](../scripts/audit_candidate_peaks.py)는 조합별 검토표와 [기존 누락 감사](../results/final/missing_peak_audit.tsv)를 구간·버전 포함 유전자 ID·조직으로 연결합니다. `missing_trait=eqtl`은 GWAS 변이가 eQTL 쪽에 없는 경우입니다. `regional_row`는 [수집 GWAS 표](../data/processed/acquisition/gwas.regional.tsv.gz)에서 헤더를 제외하고 1부터 센 행 번호입니다. 순위는 [정제 GWAS](../data/processed/harmonization/gwas.cleaned.tsv.gz)와 [공통 입력](../data/processed/harmonization/shared.aligned.tsv.gz)으로 계산합니다.
