@@ -67,6 +67,31 @@ py scripts/audit_lmod1_coverage.py --source cached
 
 별도로 [GWAS Catalog 제출 파일 목록](https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/GCST90129001-GCST90130000/GCST90129505/)에서 `GCST90129505_buildGRCh37.tsv`의 첫 65,536바이트만 받아 헤더 9개 열을 확인했습니다. GRCh37의 좌표나 통계량을 GRCh38 분석에 합치지 않았습니다.
 
+### LMOD1 참조 표본의 빈도와 상관 상한
+
+Python 3.11 이상과 curl을 사용합니다. [검증 코드](../scripts/audit_lmod1_reference.py)는 위의 GWAS 원본 구간 캐시와 [LMOD1 순위표](../results/followup/lmod1_coverage.tsv)를 사용합니다. `online`은 없는 자료를 받고 `cached`는 로컬 자료로만 실행합니다. 두 명령은 [집단별 집계표](../results/followup/lmod1_reference.tsv)만 갱신합니다.
+
+```powershell
+py -B scripts/audit_lmod1_reference.py --source online
+py -B scripts/audit_lmod1_reference.py --source cached
+py -B -m unittest discover -s tests -p 'test_lmod1_reference.py'
+```
+
+2026-12-23에 [1000 Genomes Phase 3, 20130502 동결본](https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/release/20130502/)에서 `integrated_call_samples_v3.20130502.ALL.panel`과 `ALL.chr1.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz`의 일부를 확인했습니다. 아래 범위는 원본 파일의 첫 바이트가 0이고 양 끝을 포함합니다.
+
+| 자료 | 바이트 범위 | SHA-256 |
+| --- | --- | --- |
+| 표본 목록 | 전체 | `b4023dc6ee2d62ee89c8d4d347db4d348e65518d66d346574cdae7a4bbd76858` |
+| VCF 첫 압축 블록 | 0–11328 | `2a15b0fef8de45931b0a7f0728f3dd3372379a9763b76c43089357db72725b1a` |
+| VCF 구간 | 900867915–906239570 | `fd46669687f1883deb5500de098cea2ada0bc19b89c996c2613dc9d757048efb` |
+| 범위 선정에 사용한 VCF 색인(.tbi) | 전체 | `b7ebe6ef55617b4d28d2f804669fcb4d0e045fd6bad547eac0553aefde2e1853` |
+
+구간은 GWAS 제출 식별자 `Variant_id`에서 읽은 GRCh37 chr1:201,412,411–202,357,426을 양쪽 여유 구간과 함께 포함합니다. 색인의 선형 인덱스로 압축 블록 경계를 정해 재실행 시에는 고정한 범위와 해시를 사용합니다. 경계에 걸친 불완전한 행은 버립니다. 전체 염색체 파일의 해시는 검증하지 않았습니다.
+
+표본 2,504명의 ID와 순서가 일치해야 합니다. 26개 위치에서 한 행씩 일치하고 대립유전자 쌍·필터·유전형 완전성을 확인한 뒤, 전체 대립유전자 수와 집단별 빈도를 VCF의 AC·AN·EUR_AF·EAS_AF와 대조합니다. 집단별 빈도의 반올림 허용 오차는 0.00005입니다. 원본과 표본 목록은 Git에서 제외한 `data/raw/summary_statistics/phase3_lmod1/`에만 저장합니다.
+
+`pos`는 GRCh37 위치, `allele_count`와 `panel_eaf`는 참조 표본에서 센 GWAS 효과 대립유전자의 수와 빈도입니다. `max_r2_*`는 1~24위와 지정한 공통 변이 사이의 [빈도에 따른 상한](../reports/lmod1_reference.md)입니다. 한 위치가 단형인 쌍과 비교 기준 자체의 행(25·28위)은 `NA`입니다. 미수록·불일치가 있으면 중단합니다.
+
 ### 원논문 보충표와 GWAS 변이 대조
 
 Python 3.11 이상에서 [출판사 보충표](https://doi.org/10.1038/s41588-022-01222-9)를 저장소 밖에 받은 뒤 [검증 코드](../scripts/audit_gwas_supplement.py)를 실행합니다. 사용자 파일이 이미 있으면 아래 다운로드를 건너뜁니다.
