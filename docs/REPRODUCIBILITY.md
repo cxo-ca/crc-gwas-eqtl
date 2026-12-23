@@ -92,6 +92,22 @@ py -B -m unittest discover -s tests -p 'test_lmod1_reference.py'
 
 `pos`는 GRCh37 위치, `allele_count`와 `panel_eaf`는 참조 표본에서 센 GWAS 효과 대립유전자의 수와 빈도입니다. `max_r2_*`는 1~24위와 지정한 공통 변이 사이의 [빈도에 따른 상한](../reports/lmod1_reference.md)입니다. 한 위치가 단형인 쌍과 비교 기준 자체의 행(25·28위)은 `NA`입니다. 미수록·불일치가 있으면 중단합니다.
 
+### LMOD1의 gnomAD 전장유전체 빈도
+
+Python 3.11 이상과 curl로 [GRCh38 순위표](../results/followup/lmod1_coverage.tsv)에서 지정한 26개 변이를 검증합니다. [검증 코드](../scripts/audit_lmod1_gnomad.py)는 `online`에서 필요한 압축 구간만 받고 `cached`에서는 네트워크를 사용하지 않습니다. [결과표](../results/followup/lmod1_gnomad.tsv)의 SHA-256은 `3bfae9a2829fe775bcc02d398cb2cbec56f8b5ca47f2359653dde190ddcb9d40`입니다(LF).
+
+```powershell
+py -B scripts/audit_lmod1_gnomad.py --source online
+py -B scripts/audit_lmod1_gnomad.py --source cached
+py -B -m unittest discover -s tests -p 'test_lmod1_gnomad.py'
+```
+
+2026-12-23에 [gnomAD v4.1 genomes](https://gnomad.broadinstitute.org/news/2024-04-gnomad-v4-1/)의 `gnomad.genomes.v4.1.sites.chr1.vcf.bgz`를 사용했습니다. [색인](https://storage.googleapis.com/gcp-public-data--gnomad/release/4.1/vcf/genomes/gnomad.genomes.v4.1.sites.chr1.vcf.bgz.tbi)의 선형 인덱스로 각 위치를 찾고, 앞뒤에 온전한 행이 있는 압축 블록을 골랐습니다. 색인 전체 SHA-256은 `2db193d8be22bcc44ca4d362f972ddbd1ae2a2ff81641e78ea73df392cd8d474`입니다. 재실행 시 [구간별 바이트 범위와 SHA-256](../data/processed/acquisition/lmod1_gnomad_ranges.tsv)을 사용합니다. 범위는 0부터 시작하고 양 끝을 포함합니다. 검증한 26개 구간은 총 830,276바이트입니다. 전체 염색체 파일의 해시는 검증하지 않았습니다.
+
+19·22·24·25위는 같은 위치와 rsID에 여러 행이 있습니다. 위치별 행 수(`rows_at_pos`)와 원래 대체 대립유전자 수(`n_alt_alleles`)를 구분합니다. 26개 모두 GWAS의 다른 대립유전자가 REF, 효과 대립유전자가 ALT인 행 하나가 일치하고 `FILTER=PASS`여야 합니다. 미수록·중복 일치·필터 탈락·분모 0은 검증을 중단합니다. `segdup`·`lcr` 표시는 별도로 보존합니다.
+
+[두 집단](https://gnomad.broadinstitute.org/news/2023-11-genetic-ancestry/)별로 전장유전체의 `AC_nfe/AN_nfe`와 `AC_eas/AN_eas`를 계산해 각각 `AF_nfe`, `AF_eas`와 대조합니다(상대 허용 오차 0.000005). 분모가 양수인 행에서만 관측 수 0을 인정합니다. 엑솜 합산 빈도는 사용하지 않습니다. [결과 해석과 표본 중복](../reports/lmod1_reference.md#gnomad-전장유전체와-비교)을 함께 확인하세요.
+
 ### 원논문 보충표와 GWAS 변이 대조
 
 Python 3.11 이상에서 [출판사 보충표](https://doi.org/10.1038/s41588-022-01222-9)를 저장소 밖에 받은 뒤 [검증 코드](../scripts/audit_gwas_supplement.py)를 실행합니다. 사용자 파일이 이미 있으면 아래 다운로드를 건너뜁니다.

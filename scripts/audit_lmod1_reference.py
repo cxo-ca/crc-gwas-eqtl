@@ -30,14 +30,19 @@ RANKS = [*range(1, 26), 28]
 def read_slice(name, offline):
     path = RAW / 'phase3_lmod1' / name
     filename, start, end, digest = SLICES[name]
+    return verified_range(path, BASE + filename, start, end, digest, offline)
+
+
+def verified_range(path, url, start, end, digest, offline):
+    """Read a pinned inclusive byte interval, verifying both downloads and cache hits."""
     if path.exists() or offline:
         data = path.read_bytes()
     else:
         data = subprocess.check_output([which('curl') or 'curl.exe', '-fsSL', '--retry', '2',
                                         '--max-time', '120', '--max-filesize', str(end - start + 1),
-                                        '--range', f'{start}-{end}', BASE + filename])
-    if hashlib.sha256(data).hexdigest() != digest:
-        raise ValueError(f'Unexpected Phase 3 data: {name}')
+                                        '--range', f'{start}-{end}', url])
+    if len(data) != end - start + 1 or hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f'Unexpected reference data: {path.name}')
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
