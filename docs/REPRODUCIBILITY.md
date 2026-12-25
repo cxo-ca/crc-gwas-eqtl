@@ -23,7 +23,14 @@ py -B -m unittest discover -s tests -p 'test_tissue_signals.py'
 
 [R 코드](../scripts/compare_tissue_signals.R)는 [정렬 입력](../data/processed/harmonization/shared.aligned.tsv.gz)에서 [전체 조합 목록](../results/final/candidate_groups.tsv)의 구간·버전 포함 유전자 ID·조직으로 행을 찾습니다. LINC02044와 ACTR1B는 각각 S상결장과 횡행결장에 같은 변이와 GWAS 통계가 들어갔는지 대조합니다. LMOD1은 S상결장만 포함합니다.
 
-`coloc.abf`로 p1과 p2는 10⁻⁴, p12는 10⁻⁶·10⁻⁵·10⁻⁴로 설정해 총 15회 다시 계산합니다. [기존 H0~H4](../results/coloc/20260923_094957_real/coloc_sensitivity.tsv) 및 H4 조건부 대표 변이와 일치하는지 확인한 뒤 [조직별 비교표](../results/followup/tissue_signals.tsv)만 씁니다. 표의 H0~H4는 검증한 기존 값을 사용합니다. `snp_pp_given_h4`는 H4를 가정할 때 대표 변이에 부여되는 확률이고, `eqtl_p_rank`는 공통 변이 중 대표 변이보다 eQTL p값이 작은 변이 수에 1을 더한 값입니다.
+`coloc.abf`로 p1과 p2는 10⁻⁴, p12는 10⁻⁶·10⁻⁵·10⁻⁴로 설정해 총 15회 다시 계산합니다. [기존 H0~H4](../results/coloc/20260923_094957_real/coloc_sensitivity.tsv) 및 H4 조건부 대표 변이와 일치하는지 확인한 뒤 [조직별 비교표](../results/followup/tissue_signals.tsv)와 아래 비교표를 씁니다. 표의 H0~H4는 검증한 기존 값을 사용합니다. `snp_pp_given_h4`는 H4를 가정할 때 대표 변이에 부여되는 확률이고, `eqtl_p_rank`는 공통 변이 중 대표 변이보다 eQTL p값이 작은 변이 수에 1을 더한 값입니다.
+
+[LINC02044 비교표](../results/followup/linc02044_precision.tsv)는 세 변이와 두 조직의 6행입니다. `expression_n`과 `sdY`는 [GTEx v8 발현 행렬의 표본 수와 표준편차](../data/processed/acquisition/gtex_expression_sdY.tsv)입니다. 변이별 대립유전자 수는 [수집 자료](../data/processed/acquisition/eqtl.regional.tsv.gz)에서 헤더를 제외한 1번부터 시작하는 `eqtl_source_row`로 확인합니다. 같은 키로 정렬한 3,248쌍에서 표준오차 비율(S상결장/횡행결장)의 중앙값과, 각 표준오차를 해당 조직의 `sdY`로 나눈 뒤의 비율 중앙값을 출력합니다. 효과와 표준오차를 사용한 모형에 표본 수를 별도로 대입하지 않습니다.
+
+[Giambartolomei 등(2014) 그림 1](https://doi.org/10.1371/journal.pgen.1004383.g001)의 단일 원인 변이 가정과 [coloc 5.2.3의 계산식](https://github.com/chr1swallace/coloc/blob/v5.2.3/R/claudia.R#L89-L115)을 사용합니다. 각 변이의 근사 베이즈 인자(ABF)를 형질별 구간 합계로 나눈 비중을 각각 `gᵢ`(대장암, `gwas_abf_share`), `eᵢ`(발현, `eqtl_abf_share`)로 둡니다. 분모에는 공통 변이 3,248개를 모두 포함합니다. `Q = Σ gᵢ eᵢ`(`sum_products`)는 같은 위치에 모인 근거를 나타냅니다. 이 값 자체를 공유 확률로 해석할 수 없습니다.
+
+- 공유를 가정한 각 변이의 비중은 `gᵢ eᵢ / Q`입니다. R에서 모든 변이에 대해 `SNP.PP.H4`와 대조합니다.
+- 공유 가설과 서로 다른 변이 가설의 사후확률 비는 `PP.H4 / PP.H3 = p12 / (p1 × p2) × Q / (1 − Q)`입니다. Python에서 두 조직과 세 설정 모두에 대해 기존 결과와 대조합니다.
 
 [Python 검사](../tests/test_tissue_signals.py)는 [입력 체크섬](../results/coloc/20260923_094957_real/input_sha256.tsv)을 확인하고, 정렬 자료로 대표 변이·순위·사후확률을 독립적으로 계산합니다. 사후확률은 절대 오차 10⁻¹⁰ 이내에서 비교합니다. [해석과 한계](../reports/tissue_signals.md)를 함께 확인하세요.
 

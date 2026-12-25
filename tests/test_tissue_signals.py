@@ -1,5 +1,7 @@
 """Check the published tissue comparison against the aligned inputs, including the non-hit."""
+import hashlib
 import math
+import statistics
 import sys
 import unittest
 from collections import defaultdict
@@ -56,6 +58,80 @@ class TissueSignalsTest(unittest.TestCase):
                 pp = independent_posteriors(stats, 1e-4, 1e-4, float(r['p12']))
                 for i, expected in enumerate(pp):
                     self.assertAlmostEqual(float(r[f'PP_H{i}']), expected, delta=1e-10)
+
+    def test_linc_expression_samples_and_called_allele_counts(self):
+        directory = ROOT / 'data/processed/acquisition'
+        source = directory / 'eqtl.regional.tsv.gz'
+        meta = directory / 'gtex_expression_sdY.tsv'
+        manifest = ROOT / 'results/coloc/20260923_094957_real/input_sha256.tsv'
+        digests = {ROOT / r['path']: r['sha256'] for r in rows(manifest)}
+        self.assertEqual(sha(source), digests[source])
+        self.assertEqual(hashlib.sha256(meta.read_bytes().replace(b'\r\n', b'\n')).hexdigest(), digests[meta])
+        wanted = {int(r['eqtl_source_row']): r for key, fits in self.fits.items()
+                  if fits[0]['gene_symbol'] == 'LINC02044' for r in self.inputs[key]}
+        self.assertEqual(len(wanted), 2 * 3248)
+        counts = defaultdict(list)
+        for i, r in enumerate(rows(source), start=1):
+            if i not in wanted:
+                continue
+            aligned = wanted.pop(i)
+            self.assertEqual((group(r), r['source_variant']), (group(aligned), aligned['eqtl_source_variant']))
+            self.assertEqual(float(r['se']), float(aligned['se_eqtl']))
+            counts[r['tissue']].append(int(r['an']))
+            if r['source_rsid'] in ('rs13086367', 'rs2613946', 'rs2399434'):
+                self.assertEqual(int(r['an']), 636 if r['tissue'] == 'Colon_Sigmoid' else 736)
+            if not wanted:
+                break
+        self.assertFalse(wanted)
+        self.assertEqual({k: (min(v), max(v)) for k, v in counts.items()},
+                         {'Colon_Sigmoid': (554, 636), 'Colon_Transverse': (626, 736)})
+
+    def test_linc_precision_and_trait_weights(self):
+        saved = list(rows(ROOT / 'results/followup/linc02044_precision.tsv'))
+        self.assertEqual(len(saved), 6)
+        meta = list(rows(ROOT / 'data/processed/acquisition/gtex_expression_sdY.tsv'))
+        paired = {}
+        for key, fits in self.fits.items():
+            if fits[0]['gene_symbol'] != 'LINC02044':
+                continue
+            data = self.inputs[key]
+            source, = [r for r in meta if (r['gene_id'], r['tissue']) == key[1:]]
+            paired[key[2]] = {r['key']: float(r['se_eqtl']) for r in data}
+            by_id = {r['gwas_rsids']: r for r in data}
+            markers = [r for r in saved if group(r) == key]
+            self.assertCountEqual([r['rsid'] for r in markers], ['rs13086367', 'rs2613946', 'rs2399434'])
+            g = {r['key']: math.exp(labf(float(r['beta_gwas']), float(r['se_gwas']), 0.2)) for r in data}
+            e = {r['key']: math.exp(labf(float(r['beta_eqtl_aligned']), float(r['se_eqtl']),
+                                         0.15 * float(source['sdY']))) for r in data}
+            joint = math.fsum(g[k] * e[k] for k in g)
+            sum_g, sum_e = math.fsum(g.values()), math.fsum(e.values())
+            total = sum_g * sum_e
+            for r in markers:
+                row = by_id[r['rsid']]
+                k = row['key']
+                self.assertEqual((r['key'], r['effect_allele'], r['rsid']),
+                                 (k, row['effect_allele'], row['eqtl_rsids']))
+                self.assertEqual(int(r['n_shared']), len(data))
+                self.assertEqual(r['expression_n'], source['n'])
+                self.assertAlmostEqual(float(r['sdY']), float(source['sdY']), delta=1e-14)
+                self.assertEqual(float(r['beta_eqtl']), float(row['beta_eqtl_aligned']))
+                for field in ('se_eqtl', 'p_eqtl'):
+                    self.assertEqual(float(r[field]), float(row[field]))
+                for trait in ('gwas', 'eqtl'):
+                    p = 'p_' + trait
+                    rank = 1 + sum(float(x[p]) < float(row[p]) for x in data)
+                    self.assertEqual(int(r[trait + '_p_rank']), rank)
+                for field, expected in [('gwas_abf_share', g[k] / sum_g),
+                                        ('eqtl_abf_share', e[k] / sum_e),
+                                        ('sum_products', joint / total),
+                                        ('snp_pp_given_h4', g[k] * e[k] / joint)]:
+                    self.assertTrue(math.isclose(float(r[field]), expected, rel_tol=1e-10), field)
+            for fit in fits:
+                odds = float(fit['p12']) / 1e-8 * joint / (total - joint)
+                self.assertTrue(math.isclose(odds, float(fit['PP_H4']) / float(fit['PP_H3']), rel_tol=1e-10))
+        s, t = paired['Colon_Sigmoid'], paired['Colon_Transverse']
+        self.assertEqual(sum(s[k] > t[k] for k in s), 3109)
+        self.assertAlmostEqual(statistics.median(s[k] / t[k] for k in s), 1.126768, places=6)
 
     def test_sigmoid_is_retained_even_when_h4_is_below_threshold(self):
         passed = {(fits[0]['gene_symbol'], key[2]): sum(float(r['PP_H4']) >= 0.8 for r in fits)
