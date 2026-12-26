@@ -34,6 +34,36 @@ py -B -m unittest discover -s tests -p 'test_tissue_signals.py'
 
 [Python 검사](../tests/test_tissue_signals.py)는 [입력 체크섬](../results/coloc/20260923_094957_real/input_sha256.tsv)을 확인하고, 정렬 자료로 대표 변이·순위·사후확률을 독립적으로 계산합니다. 사후확률은 절대 오차 10⁻¹⁰ 이내에서 비교합니다. [해석과 한계](../reports/tissue_signals.md)를 함께 확인하세요.
 
+### LINC02044 변이 간 상관
+
+Python 3.11 이상과 curl을 사용합니다. [계산 코드](../scripts/audit_linc02044_ld.py)는 [두 조직의 비교표](../results/followup/linc02044_precision.tsv)와 공개 원본을 대조해 [세 쌍의 집단별 상관](../results/followup/linc02044_ld.tsv)을 만듭니다. `online`은 없는 자료를 받고 `cached`는 로컬 자료만 읽습니다. 단위 테스트는 원본을 받지 않고 실행할 수 있습니다.
+
+```powershell
+py -B scripts/audit_linc02044_ld.py --source online
+py -B scripts/audit_linc02044_ld.py --source cached
+py -B -m unittest discover -s tests -p 'test_linc02044_ld.py'
+```
+
+2026-12-26에 [GCST90129505](https://www.ebi.ac.uk/gwas/studies/GCST90129505)의 GRCh38 chr3:112685041–113685041을 조회했습니다. 헤더를 제외하고 각 행에 LF를 붙인 7,893행의 SHA-256은 `2a6e873b605cc3084fb1bf41384c8ae0648c18b486416d4114c0eda2784b047c`입니다. 아래 [GWAS 색인](#누락된-gwas-변이와-공통-입력의-순위-확인)과 같은 버전입니다. 세 행 모두 `hm_code=10`이며, 제출된 `Variant_id`에서 GRCh37 위치를 읽고 두 조직의 GRCh38 키와 효과 대립유전자 G를 확인합니다.
+
+| 변이 | GRCh38 위치 | GRCh37 위치 | 참조 / 대체 염기 |
+| --- | ---: | ---: | --- |
+| rs13086367 | 113185041 | 112903888 | A / G |
+| rs2613946 | 113106726 | 112825573 | A / G |
+| rs2399434 | 113014633 | 112733480 | A / G |
+
+[1000 Genomes Phase 3 동결본](https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/release/20130502/)의 `ALL.chr3.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz`에서 세 위치는 rsID가 비어 있어 좌표와 염기쌍으로 대조했습니다. 첫 바이트는 0이고 양 끝을 포함합니다. 색인은 범위 선정에만 사용했고, 재실행할 때는 아래 두 압축 구간의 길이와 해시를 검증합니다. 전체 염색체 파일의 해시는 확인하지 않았습니다.
+
+| 자료 | 바이트 범위 | SHA-256 |
+| --- | --- | --- |
+| VCF 색인(.tbi) | 전체 | `e993b87848124792f6d5bf53f8e0646bfe10861d82e32f34b179d2af12339682` |
+| VCF 헤더 | 0–9163 | `8d9df51d2cc3cf802de54a18186d1199bba657f8fb53f7ca2e5d0e1a5e163439` |
+| VCF 구간 | 604490808–605905540 | `fb3554aade2d3fa7047438638dad89538923bc9944d2cbb30151f7e4c7cc1e73` |
+
+[LMOD1과 같은 표본 목록](#lmod1-참조-표본의-빈도와-상관-상한)으로 헤더의 2,504명과 순서를 대조합니다. 각 위치에서 한 행만 일치해야 하며 `PASS`, 결측 없는 위상 결정 유전형, 전체 대립유전자 수와 집단별 빈도를 확인합니다. 캐시는 `data/raw/summary_statistics/` 아래 `peak_validation`(GWAS), `phase3_lmod1`(표본 목록), `phase3_linc02044`(3번 염색체)에 둡니다.
+
+`n_AA`부터 `n_GG`까지는 `rsid1`, `rsid2` 순서로 두 염기를 읽어 센 염색체 수입니다. [상관 계산](https://www.cog-genomics.org/plink/2.0/ld)에서 `haplotype_r`은 염색체별 G 유무(0 또는 1), `dosage_r`은 개인별 G 개수(0, 1, 2)의 피어슨 상관계수입니다. 각 `r2`는 반올림 전 상관계수의 제곱입니다. [검사 코드](../tests/test_linc02044_ld.py)는 조합별 개수에서 염색체 단위 상관을 다시 계산하고, 한쪽 염기 기준을 바꾸면 상관계수의 부호가 반전되는지 확인합니다.
+
 ## 누락된 GWAS 변이와 공통 입력의 순위 확인
 
 Python 3.11 이상에서 첫 명령만 실행하면 저장소 안의 자료로 [11개 조합의 검증표](../results/followup/candidate_peak_qc.tsv)를 다시 만듭니다. [검증 코드](../scripts/audit_candidate_peaks.py)는 조합별 검토표와 [기존 누락 감사](../results/final/missing_peak_audit.tsv)를 구간·버전 포함 유전자 ID·조직으로 연결합니다. `missing_trait=eqtl`은 GWAS 변이가 eQTL 쪽에 없는 경우입니다. `regional_row`는 [수집 GWAS 표](../data/processed/acquisition/gwas.regional.tsv.gz)에서 헤더를 제외하고 1부터 센 행 번호입니다. 순위는 [정제 GWAS](../data/processed/harmonization/gwas.cleaned.tsv.gz)와 [공통 입력](../data/processed/harmonization/shared.aligned.tsv.gz)으로 계산합니다.

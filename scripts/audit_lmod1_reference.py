@@ -78,10 +78,12 @@ def targets(offline):
     return selected
 
 
-def populations(offline):
+def populations(offline, *, vcf_header=None):
     panel = [line.split('\t') for line in read_slice('samples.panel', offline).decode().splitlines()[1:]]
     names = [r[0] for r in panel]
-    header = gzip.decompress(read_slice('header.bgz', offline)).decode().splitlines()
+    if vcf_header is None:
+        vcf_header = read_slice('header.bgz', offline)
+    header = gzip.decompress(vcf_header).decode().splitlines()
     columns = unique((line for line in header if line.startswith('#CHROM\t')), 'VCF header')
     if len(set(names)) != 2504 or len(names) != 2504 or names != columns.split('\t')[9:]:
         raise ValueError('VCF samples and panel differ')
@@ -91,7 +93,7 @@ def populations(offline):
     return indices
 
 
-def reference_rows(data, wanted):
+def reference_rows(data, wanted, *, chromosome=b'1'):
     by_pos = defaultdict(list)
     with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
         next(stream)  # The first and last VCF records cross the slice boundaries.
@@ -99,7 +101,7 @@ def reference_rows(data, wanted):
             if not line.endswith(b'\n'):
                 continue
             chrom, pos, _ = line.split(b'\t', 2)
-            if chrom != b'1':
+            if chrom != chromosome:
                 raise ValueError('Unexpected chromosome')
             if int(pos) in wanted:
                 by_pos[int(pos)].append(line.decode().rstrip('\n').split('\t'))
