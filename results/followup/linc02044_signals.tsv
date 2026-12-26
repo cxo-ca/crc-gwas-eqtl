@@ -1,0 +1,5 @@
+tissue	gtex_row	gtex_rank	variant_id	rsid	gtex_num_var	gtex_slope	gtex_slope_se	gtex_pval_nominal	gwas_row	eqtl_row	input_status	shared_eqtl_rank	h4_rsid	shared_eqtl_lead	gtex_r2_to_lead
+Colon_Sigmoid	2681	1	chr3_113110314_G_C_b38	rs2613961	7612	0.347507	0.0637197	1.14082e-07	43997	35510	palindromic_snp	NA	rs13086367	rs2613946	0.988591
+Colon_Sigmoid	2682	2	chr3_113019471_C_T_b38	rs2293560	7612	-0.32509	0.0710193	7.27525e-06	43362	35167	shared	21	rs13086367	rs2613946	NA
+Colon_Transverse	3063	1	chr3_113014633_A_G_b38	rs2399434	7612	-0.343247	0.0762354	9.66001e-06	43327	381670	shared	1	rs13086367	rs2399434	NA
+Colon_Transverse	3064	2	chr3_113185041_A_G_b38	rs13086367	7612	-0.246241	0.057345	2.37889e-05	44704	382493	shared	2	rs13086367	rs2399434	NA

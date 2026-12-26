@@ -64,6 +64,27 @@ py -B -m unittest discover -s tests -p 'test_linc02044_ld.py'
 
 `n_AA`부터 `n_GG`까지는 `rsid1`, `rsid2` 순서로 두 염기를 읽어 센 염색체 수입니다. [상관 계산](https://www.cog-genomics.org/plink/2.0/ld)에서 `haplotype_r`은 염색체별 G 유무(0 또는 1), `dosage_r`은 개인별 G 개수(0, 1, 2)의 피어슨 상관계수입니다. 각 `r2`는 반올림 전 상관계수의 제곱입니다. [검사 코드](../tests/test_linc02044_ld.py)는 조합별 개수에서 염색체 단위 상관을 다시 계산하고, 한쪽 염기 기준을 바꾸면 상관계수의 부호가 반전되는지 확인합니다.
 
+### GTEx v8의 조건부 발현 신호 대조
+
+[대조 코드](../scripts/audit_linc02044_signals.py)는 Python 3.11 이상과 curl을 사용합니다. `online`은 없는 자료를 내려받고 `cached`는 기존 캐시만 읽습니다. 두 모드 모두 아래 SHA-256을 확인합니다. 캐시는 Git에서 제외한 `data/raw/summary_statistics/gtex_independent/`에 보관합니다.
+
+```powershell
+py -B scripts/audit_linc02044_signals.py --source online
+py -B scripts/audit_linc02044_signals.py --source cached
+py -B -m unittest discover -s tests -p 'test_linc02044_signals.py'
+```
+
+| 2026-12-26에 확인한 GTEx v8 자료 | SHA-256 |
+| --- | --- |
+| [GTEx_Analysis_v8_eQTL_independent.tar](https://storage.googleapis.com/adult-gtex/bulk-qtl/v8/single-tissue-cis-qtl/GTEx_Analysis_v8_eQTL_independent.tar) | `6b2e530f0420eda169cf52753dbd079a7239a92ea9c9dac64d35451ab0bd9a88` |
+| [LINC02044 공개 LD 응답](https://gtexportal.org/api/v2/dataset/ld?gencodeId=ENSG00000243795.1&datasetId=gtex_v8&itemsPerPage=100000) | `f65565361a52a08f0a4131ae01d6055135a101fc296baedc1223e48056b76a1a` |
+
+[GTEx v8 논문 그림 2B와 본문](https://doi.org/10.1126/science.aaz1776)의 단계적 회귀 결과 중 `ENSG00000243795.1`을 조회합니다. 원본의 `Colon_Sigmoid.v8.independent_eqtls.txt.gz` 2,681–2,682행과 `Colon_Transverse.v8.independent_eqtls.txt.gz` 3,063–3,064행입니다. 모든 행 번호는 헤더를 제외하고 1부터 셉니다. [네 행의 대조표](../results/followup/linc02044_signals.tsv)에서 `gtex_`로 시작하는 순위·변이 수·기울기·표준오차·명목 p값은 이 원본의 값입니다.
+
+[기준선 체크섬](../results/coloc/20260923_094957_real/input_sha256.tsv)으로 수집 GWAS·eQTL, 정제 제외표, 공통 입력을 검증합니다. 조직과 GRCh38 위치·염기 순서·rsID를 대조합니다. `gwas_row`와 `eqtl_row`는 수집 자료의 행 번호입니다. 두 자료에서 모두 `palindromic_snp`로 제외된 경우 공통 입력 순위는 `NA`입니다. `shared_eqtl_rank`는 조직별 공통 입력 3,248개에서 해당 변이보다 작은 발현 p값 개수에 1을 더한 값입니다.
+
+공개 LD 자료의 768개 변이 중 557개가 공통 입력과 일치합니다. 방향을 바꾼 중복 쌍과 자기 자신과의 쌍을 허용하지 않고, 46,992쌍 중 양쪽 변이 ID가 모두 일치한 28,284쌍을 셉니다. `gtex_r2_to_lead`는 [GTEx 시각화의 r² 표기](https://github.com/broadinstitute/gtex-viz/blob/f9d18299b2bcb69e4a919a4afa359c99a33fbc3b/src/GeneEqtlVisualizer.js#L855)에 따라 각 변이와 공통 입력의 발현 1위 변이를 비교합니다. 두 변이가 같거나 쌍이 반환되지 않으면 `NA`로 기록합니다. [해석 범위](../reports/tissue_signals.md#gtex가-구분한-발현-신호)를 참고하세요.
+
 ## 누락된 GWAS 변이와 공통 입력의 순위 확인
 
 Python 3.11 이상에서 첫 명령만 실행하면 저장소 안의 자료로 [11개 조합의 검증표](../results/followup/candidate_peak_qc.tsv)를 다시 만듭니다. [검증 코드](../scripts/audit_candidate_peaks.py)는 조합별 검토표와 [기존 누락 감사](../results/final/missing_peak_audit.tsv)를 구간·버전 포함 유전자 ID·조직으로 연결합니다. `missing_trait=eqtl`은 GWAS 변이가 eQTL 쪽에 없는 경우입니다. `regional_row`는 [수집 GWAS 표](../data/processed/acquisition/gwas.regional.tsv.gz)에서 헤더를 제외하고 1부터 센 행 번호입니다. 순위는 [정제 GWAS](../data/processed/harmonization/gwas.cleaned.tsv.gz)와 [공통 입력](../data/processed/harmonization/shared.aligned.tsv.gz)으로 계산합니다.
