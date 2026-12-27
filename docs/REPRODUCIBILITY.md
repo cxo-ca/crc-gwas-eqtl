@@ -36,7 +36,7 @@ py -B -m unittest discover -s tests -p 'test_tissue_signals.py'
 
 ### LINC02044 변이 간 상관
 
-Python 3.11 이상과 curl을 사용합니다. [계산 코드](../scripts/audit_linc02044_ld.py)는 [두 조직의 비교표](../results/followup/linc02044_precision.tsv)와 공개 원본을 대조해 [세 쌍의 집단별 상관](../results/followup/linc02044_ld.tsv)을 만듭니다. `online`은 없는 자료를 받고 `cached`는 로컬 자료만 읽습니다. 단위 테스트는 원본을 받지 않고 실행할 수 있습니다.
+Python 3.11 이상과 curl을 사용합니다. [계산 코드](../scripts/audit_linc02044_ld.py)는 [두 조직의 비교표](../results/followup/linc02044_precision.tsv)와 공개 원본을 대조해 [세 쌍의 집단별 상관](../results/followup/linc02044_ld.tsv)과 [S상결장 제외 변이 대조표](../results/followup/linc02044_sigmoid_ld.tsv)를 만듭니다. `online`은 없는 자료를 받고 `cached`는 로컬 자료만 읽습니다. 단위 테스트는 원본을 받지 않고 실행할 수 있습니다.
 
 ```powershell
 py -B scripts/audit_linc02044_ld.py --source online
@@ -44,7 +44,7 @@ py -B scripts/audit_linc02044_ld.py --source cached
 py -B -m unittest discover -s tests -p 'test_linc02044_ld.py'
 ```
 
-2026-12-26에 [GCST90129505](https://www.ebi.ac.uk/gwas/studies/GCST90129505)의 GRCh38 chr3:112685041–113685041을 조회했습니다. 헤더를 제외하고 각 행에 LF를 붙인 7,893행의 SHA-256은 `2a6e873b605cc3084fb1bf41384c8ae0648c18b486416d4114c0eda2784b047c`입니다. 아래 [GWAS 색인](#누락된-gwas-변이와-공통-입력의-순위-확인)과 같은 버전입니다. 세 행 모두 `hm_code=10`이며, 제출된 `Variant_id`에서 GRCh37 위치를 읽고 두 조직의 GRCh38 키와 효과 대립유전자 G를 확인합니다.
+2026-12-26에 [GCST90129505](https://www.ebi.ac.uk/gwas/studies/GCST90129505)의 GRCh38 chr3:112685041–113685041을 조회했습니다. 헤더를 제외하고 각 행에 LF를 붙인 7,893행의 SHA-256은 `2a6e873b605cc3084fb1bf41384c8ae0648c18b486416d4114c0eda2784b047c`입니다. 아래 [GWAS 색인](#누락된-gwas-변이와-공통-입력의-순위-확인)과 같은 버전입니다. 공통 입력에서 선택한 세 행은 모두 `hm_code=10`이며, 제출된 `Variant_id`에서 GRCh37 위치를 읽고 두 조직의 GRCh38 키와 효과 대립유전자 G를 확인합니다.
 
 | 변이 | GRCh38 위치 | GRCh37 위치 | 참조 / 대체 염기 |
 | --- | ---: | ---: | --- |
@@ -52,7 +52,7 @@ py -B -m unittest discover -s tests -p 'test_linc02044_ld.py'
 | rs2613946 | 113106726 | 112825573 | A / G |
 | rs2399434 | 113014633 | 112733480 | A / G |
 
-[1000 Genomes Phase 3 동결본](https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/release/20130502/)의 `ALL.chr3.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz`에서 세 위치는 rsID가 비어 있어 좌표와 염기쌍으로 대조했습니다. 첫 바이트는 0이고 양 끝을 포함합니다. 색인은 범위 선정에만 사용했고, 재실행할 때는 아래 두 압축 구간의 길이와 해시를 검증합니다. 전체 염색체 파일의 해시는 확인하지 않았습니다.
+[1000 Genomes Phase 3 동결본](https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/release/20130502/)의 `ALL.chr3.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz`에서 아래 제외 변이까지 포함한 네 위치는 rsID가 비어 있어 좌표와 염기쌍으로 대조했습니다. 첫 바이트는 0이고 양 끝을 포함합니다. 색인은 범위 선정에만 사용했고, 재실행할 때는 아래 두 압축 구간의 길이와 해시를 검증합니다. 전체 염색체 파일의 해시는 확인하지 않았습니다.
 
 | 자료 | 바이트 범위 | SHA-256 |
 | --- | --- | --- |
@@ -63,6 +63,25 @@ py -B -m unittest discover -s tests -p 'test_linc02044_ld.py'
 [LMOD1과 같은 표본 목록](#lmod1-참조-표본의-빈도와-상관-상한)으로 헤더의 2,504명과 순서를 대조합니다. 각 위치에서 한 행만 일치해야 하며 `PASS`, 결측 없는 위상 결정 유전형, 전체 대립유전자 수와 집단별 빈도를 확인합니다. 캐시는 `data/raw/summary_statistics/` 아래 `peak_validation`(GWAS), `phase3_lmod1`(표본 목록), `phase3_linc02044`(3번 염색체)에 둡니다.
 
 `n_AA`부터 `n_GG`까지는 `rsid1`, `rsid2` 순서로 두 염기를 읽어 센 염색체 수입니다. [상관 계산](https://www.cog-genomics.org/plink/2.0/ld)에서 `haplotype_r`은 염색체별 G 유무(0 또는 1), `dosage_r`은 개인별 G 개수(0, 1, 2)의 피어슨 상관계수입니다. 각 `r2`는 반올림 전 상관계수의 제곱입니다. [검사 코드](../tests/test_linc02044_ld.py)는 조합별 개수에서 염색체 단위 상관을 다시 계산하고, 한쪽 염기 기준을 바꾸면 상관계수의 부호가 반전되는지 확인합니다.
+
+### S상결장 G/C 변이의 참조 표본 대조
+
+위의 `audit_linc02044_ld.py`는 [GTEx 신호 대조표](../results/followup/linc02044_signals.tsv)에서 S상결장 `rank=1`인 `rs2613961`의 제외 사유와 남은 발현 1위 `rs2613946`을 확인합니다. 같은 GWAS 구간과 1000 Genomes Phase 3 염색체 3번 압축 블록을 사용합니다. [집계표](../results/followup/linc02044_sigmoid_ld.tsv)는 이 두 변이만 따로 담습니다.
+
+| 변이 순서 | GRCh38 위치 | 제출 GRCh37 위치 | VCF REF / ALT | GWAS hm_code |
+| --- | ---: | ---: | --- | ---: |
+| 1. rs2613961 | 113110314 | 112829161 | G / C | 5 |
+| 2. rs2613946 | 113106726 | 112825573 | A / G | 10 |
+
+`n_GA`, `n_GG`, `n_CA`, `n_CG`는 위 순서로 같은 염색체에서 읽은 두 염기의 조합 수입니다. `n_GG`와 `n_CA`의 합은 두 위치 중 한쪽에만 대체 염기가 있는 염색체 수입니다. 첫 위치에서는 C, 둘째 위치에서는 G를 세어 염색체별 유무와 개인별 개수의 상관계수를 각각 제곱합니다. G/C의 연구 표본 내 가닥 방향을 확정할 수 없어 부호 있는 효과의 정렬에는 쓰지 않습니다.
+
+2026-12-27에 아래 세 원본을 추가 대조했습니다. [GWAS 정렬 로그](https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/GCST90129001-GCST90130000/GCST90129505/harmonised/GCST90129505.running.log) 12–16행의 실행 버전은 0.1.0(2024-09-22)입니다. 46–50행과 61·65행에 따르면 코드 5는 전체 위치의 10%에서 확인한 우세 방향을 바탕으로 정방향을 가정했고 코드 10은 정방향에서 염기 순서가 일치했습니다. 이 기록은 개별 변이의 대치 품질을 알려주지 않습니다. dbSNP 157에서는 `placements_with_allele`의 `NC_000003.11`과 `NC_000003.12`를 사용해 SPDI 위치에 1을 더했습니다. 두 rsID에 다른 대체 염기도 등록돼 있어 위 염기쌍까지 확인했습니다.
+
+| 추가 대조 자료 | SHA-256 |
+| --- | --- |
+| GCST90129505.running.log | `bc967783e651e1d03b01565c1e2ebc4bb1b5c4b3adfe01028a2304664497bbc0` |
+| [RefSNP rs2613961](https://api.ncbi.nlm.nih.gov/variation/v0/refsnp/2613961) | `2c6f70fce6dcbb7aca4bc13c255f6078be6e4b13a67b9049451b9aa56391f8d1` |
+| [RefSNP rs2613946](https://api.ncbi.nlm.nih.gov/variation/v0/refsnp/2613946) | `981529fb474c5d1b567cce5339209904ec75a6bb406171fb9d8e7aa384cfc563` |
 
 ### GTEx v8의 조건부 발현 신호 대조
 

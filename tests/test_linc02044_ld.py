@@ -6,12 +6,49 @@ from itertools import combinations
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from audit_linc02044_ld import MARKERS, OUT, match_positions, pair_stats, rows
+from audit_linc02044_ld import (MARKERS, OUT, match_positions, pair_stats, rows,
+                               sigmoid_position, sigmoid_stats)
 
 POSITIONS = dict(zip(MARKERS, (112903888, 112825573, 112733480), strict=True))
 
 
 class LincLDTest(unittest.TestCase):
+    def test_excluded_signal_must_match_both_builds_and_qc(self):
+        signals = list(rows(OUT / 'linc02044_signals.tsv'))
+        raw = dict(rsid='rs2613961', chromosome='3', base_pair_location='113110314',
+                   Variant_id='3:112829161_G/C', other_allele='G', effect_allele='C', hm_code='5')
+        self.assertEqual(sigmoid_position([raw], signals), 112829161)
+        for change in (dict(hm_code='10'), dict(base_pair_location='113110315'),
+                       dict(Variant_id='3:112829161_C/G'), dict(effect_allele='T')):
+            with self.assertRaises(ValueError):
+                sigmoid_position([raw | change], signals)
+        for change in (dict(input_status='shared'), dict(shared_eqtl_lead='rs13086367')):
+            with self.assertRaises(ValueError):
+                sigmoid_position([raw], [signals[0] | change, *signals[1:]])
+
+    def test_sigmoid_counts_use_vcf_alleles_without_a_study_sign(self):
+        x, y = [0, 0, 0, 1, 1, 1], [0, 0, 1, 1, 1, 1]
+        result = sigmoid_stats(x, y)
+        self.assertEqual(result, dict(n_GA=2, n_GG=1, n_CA=0, n_CG=3,
+                                      haplotype_r2='0.500000000', dosage_r2='0.750000000'))
+        flipped = sigmoid_stats([1 - v for v in x], y)
+        for key in ('haplotype_r2', 'dosage_r2'):
+            self.assertEqual(result[key], flipped[key])
+
+    def test_excluded_pair_published_r2_from_counts(self):
+        saved = list(rows(OUT / 'linc02044_sigmoid_ld.tsv'))
+        self.assertCountEqual([r['panel'] for r in saved], ['EUR', 'EAS'])
+        expected = {'EUR': (503, 391, 392, 1), 'EAS': (504, 733, 731, 4)}
+        for r in saved:
+            self.assertEqual((r['rsid1'], r['rsid2']), ('rs2613961', 'rs2613946'))
+            self.assertEqual((r['pos1_grch37'], r['pos2_grch37']), ('112829161', '112825573'))
+            ga, gg, ca, cg = (int(r['n_' + pair]) for pair in ('GA', 'GG', 'CA', 'CG'))
+            n = int(r['n_people'])
+            self.assertEqual((n, ca + cg, gg + cg, gg + ca), expected[r['panel']])
+            self.assertEqual(ga + gg + ca + cg, 2 * n)
+            r2 = (ga * cg - gg * ca) ** 2 / ((ga + gg) * (ca + cg) * (ga + ca) * (gg + cg))
+            self.assertAlmostEqual(float(r['haplotype_r2']), r2, delta=5.1e-10)
+
     def test_phase_and_coding(self):
         # Same G dosages, but opposite phase in the double heterozygote.
         x = [0, 0, 0, 1, 1, 1]
