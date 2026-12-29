@@ -104,6 +104,26 @@ py -B -m unittest discover -s tests -p 'test_linc02044_signals.py'
 
 공개 LD 자료의 768개 변이 중 557개가 공통 입력과 일치합니다. 방향을 바꾼 중복 쌍과 자기 자신과의 쌍을 허용하지 않고, 46,992쌍 중 양쪽 변이 ID가 모두 일치한 28,284쌍을 셉니다. `gtex_r2_to_lead`는 [GTEx 시각화의 r² 표기](https://github.com/broadinstitute/gtex-viz/blob/f9d18299b2bcb69e4a919a4afa359c99a33fbc3b/src/GeneEqtlVisualizer.js#L855)에 따라 각 변이와 공통 입력의 발현 1위 변이를 비교합니다. 두 변이가 같거나 쌍이 반환되지 않으면 `NA`로 기록합니다. [해석 범위](../reports/tissue_signals.md#gtex가-구분한-발현-신호)를 참고하세요.
 
+### LINC02044 공통 변이의 참조 집단별 범위
+
+[대조 코드](../scripts/audit_linc02044_coverage.py)는 Python 3.11 이상과 curl을 사용합니다. `online`은 없는 자료를 내려받고 `cached`는 캐시만 사용합니다. 두 명령 모두 [범주별 집계표](../results/followup/linc02044_coverage.tsv)만 씁니다. [단위 테스트](../tests/test_linc02044_coverage.py)는 다운로드 없이 실행합니다.
+
+```powershell
+py -B scripts/audit_linc02044_coverage.py --source online
+py -B scripts/audit_linc02044_coverage.py --source cached
+py -B -m unittest discover -s tests -p 'test_linc02044_coverage.py'
+```
+
+2026-12-29에 [위와 같은 GWAS 구간·1000 Genomes Phase 3 v5b 헤더·색인·표본 목록](#linc02044-변이-간-상관)을 확인했습니다. 3번 염색체 VCF에서 사용한 압축 구간은 602542840–608454182바이트(0부터, 양 끝 포함)이며 SHA-256은 `c8bceafae21f459b214ce1174ffa291c17edd3cc5fcb9013a3486ad87102cb9c`입니다. 캐시는 `data/raw/summary_statistics/phase3_linc02044/ld_coverage.bgz`입니다. 완전한 행이 가장 바깥의 두 대상 위치(GRCh37 112404411–113403218)를 양쪽에서 둘러싸는지 확인합니다.
+
+[기준선의 정렬 입력](../results/coloc/20260923_094957_real/input_sha256.tsv) 해시와 두 조직의 변이 순서·GWAS 통계를 검증합니다. GRCh38 키로 GWAS 원본을 찾고 제출 식별자 `Variant_id`에서 GRCh37 위치를 읽습니다. [GWAS Catalog 정렬 코드](https://www.ebi.ac.uk/gwas/docs/methods/summary-statistics/)가 10인 3,243개와 11인 5개는 제출 식별자의 염기 순서가 서로 반대입니다. 코드 11은 이미 정렬된 효과값을 그대로 사용합니다. 5개 중 `rs12490723`은 두 표본에서 모두 다형성이었고, 4개는 참조 위치가 없었습니다.
+
+- `both`, `EUR_only`, `EAS_only`, `neither`는 참조 염기와 대체 염기가 각각 정렬 입력의 다른 염기와 효과 염기에 일치하는 이대립유전자 변이를 분류합니다. 표본 순서·필터·유전형·대립유전자 수·빈도를 검증한 뒤 개인별 대체 염기 개수가 달라지는 집단을 표시합니다. 모든 사람이 이형접합인 예외는 단형으로 세지 않고 검사를 중단합니다.
+- `position_absent`는 해당 위치에 행이 없는 경우입니다. 여러 대체 염기 중 목표 염기쌍을 그대로 찾으면 `multi_exact`, 공통 접미 염기를 제외해야 보이면 `multi_padded`입니다. 후자는 `rs141869152`의 TG→CG와 `rs4082467`의 AAGAG→GAGAG입니다. 이 행들을 분할해 유전형을 추정하지 않았습니다. 나머지 염기 불일치(`allele_mismatch`)는 0건이었습니다.
+- 각 `*_abf_share`는 [기존 모형의 형질별 근사 베이즈 인자](#세-유전자의-조직별-공위치-비교)를 3,248개 전체 합계로 나누고 범주별로 합한 값입니다. `*_share_given_h4`는 원인 변이를 공유한다고 가정했을 때 해당 범주에 배정된 비중(두 형질의 인자 곱을 전체 곱의 합으로 나눠 합산)입니다. 각 열의 합은 반올림 오차 내에서 1입니다.
+
+두 조직의 기본 설정(`p12=1e-5`)에서 전체 입력으로 R `coloc 5.2.3`을 다시 실행했습니다. H0–H4 사후확률 10개는 기존 값과 절대 오차 10⁻¹⁰ 이내, 7개 범주의 비중 35개는 Python 집계와 상대 오차 10⁻⁹ 이내에서 일치했습니다. [해석과 한계](../reports/tissue_signals.md#공통-변이의-참조-집단별-범위)를 함께 확인하세요.
+
 ## 누락된 GWAS 변이와 공통 입력의 순위 확인
 
 Python 3.11 이상에서 첫 명령만 실행하면 저장소 안의 자료로 [11개 조합의 검증표](../results/followup/candidate_peak_qc.tsv)를 다시 만듭니다. [검증 코드](../scripts/audit_candidate_peaks.py)는 조합별 검토표와 [기존 누락 감사](../results/final/missing_peak_audit.tsv)를 구간·버전 포함 유전자 ID·조직으로 연결합니다. `missing_trait=eqtl`은 GWAS 변이가 eQTL 쪽에 없는 경우입니다. `regional_row`는 [수집 GWAS 표](../data/processed/acquisition/gwas.regional.tsv.gz)에서 헤더를 제외하고 1부터 센 행 번호입니다. 순위는 [정제 GWAS](../data/processed/harmonization/gwas.cleaned.tsv.gz)와 [공통 입력](../data/processed/harmonization/shared.aligned.tsv.gz)으로 계산합니다.
