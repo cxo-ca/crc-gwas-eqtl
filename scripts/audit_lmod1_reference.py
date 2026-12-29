@@ -78,8 +78,12 @@ def targets(offline):
     return selected
 
 
+def sample_panel(offline):
+    return [line.split('\t') for line in read_slice('samples.panel', offline).decode().splitlines()[1:]]
+
+
 def populations(offline, *, vcf_header=None):
-    panel = [line.split('\t') for line in read_slice('samples.panel', offline).decode().splitlines()[1:]]
+    panel = sample_panel(offline)
     names = [r[0] for r in panel]
     if vcf_header is None:
         vcf_header = read_slice('header.bgz', offline)

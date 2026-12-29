@@ -6,13 +6,62 @@ from itertools import combinations
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from audit_linc02044_ld import (MARKERS, OUT, match_positions, pair_stats, rows,
-                               sigmoid_position, sigmoid_stats)
+from audit_linc02044_ld import (MARKERS, OUT, bootstrap_ld, dosage_statistics, match_positions,
+                                pair_stats, rows, sigmoid_position, sigmoid_stats)
 
 POSITIONS = dict(zip(MARKERS, (112903888, 112825573, 112733480), strict=True))
 
 
 class LincLDTest(unittest.TestCase):
+    def test_bootstrap_keeps_people_paired_and_stratum_sizes_fixed(self):
+        # In each draw x must have two 0s and two 2s. The last two markers
+        # have complementary dosages, so their paired r-squared difference is zero.
+        x, y, z = MARKERS
+        hap = {x: [0, 0, 1, 1, 0, 0, 1, 1], y: [0, 0, 0, 1, 0, 0, 1, 1]}
+        hap[z] = [1 - v for v in hap[y]]
+        labels = ['a', 'b', 'a', 'b']
+        data = bootstrap_ld('EUR', hap, labels, 100)
+        self.assertEqual(data, bootstrap_ld('EUR', hap, labels, 100))
+        first, second, leads, delta = data
+        self.assertAlmostEqual(float(first['p025']), 3 / math.sqrt(11))
+        self.assertEqual(float(first['p975']), 1)
+        self.assertEqual(float(second['p975']), -float(first['p025']))
+        for field in ('estimate', 'p025', 'p975'):
+            self.assertEqual(float(leads[field]), -1)
+            self.assertEqual(float(delta[field]), 0)
+        with self.assertRaises(ValueError):
+            bootstrap_ld('EUR', hap, labels[:-1], 100)
+        with self.assertRaises(ValueError):
+            dosage_statistics([(0, 0, 1), (0, 1, 2)])
+
+    def test_published_contrast_uses_retained_leads_and_dosage_correlations(self):
+        ranks = {r['tissue']: r['rsid'] for r in rows(OUT / 'linc02044_precision.tsv')
+                 if r['eqtl_p_rank'] == '1'}
+        self.assertEqual((ranks['Colon_Sigmoid'], ranks['Colon_Transverse']), MARKERS[1:])
+        point = list(rows(OUT / 'linc02044_ld.tsv'))
+        saved = list(rows(OUT / 'linc02044_ld_bootstrap.tsv'))
+        self.assertEqual(len(saved), 8)
+        for pop, n in [('EUR', 503), ('EAS', 504)]:
+            pairs = {(r['rsid1'], r['rsid2']): r for r in point if r['panel'] == pop}
+            subset = [r for r in saved if r['panel'] == pop]
+            self.assertCountEqual([(r['rsid1'], r['rsid2']) for r in subset if r['statistic'] == 'dosage_r'],
+                                  list(pairs))
+            self.assertEqual(len(subset), 4)
+            for r in subset:
+                self.assertEqual((int(r['n_people']), int(r['replicates'])), (n, 10000))
+                a, b, c = (r['rsid' + str(i)] for i in (1, 2, 3))
+                if r['statistic'] == 'dosage_r':
+                    self.assertEqual(c, '')
+                    self.assertEqual(r['estimate'], pairs[a, b]['dosage_r'])
+                else:
+                    self.assertEqual(r['statistic'], 'delta_r2')
+                    self.assertEqual((a, b, c), MARKERS)
+                    expected = float(pairs[a, b]['dosage_r2']) - float(pairs[a, c]['dosage_r2'])
+                    self.assertAlmostEqual(float(r['estimate']), expected, delta=1.6e-9)
+                    self.assertGreater(float(r['p025']), 0)
+                self.assertLess(float(r['p025']), float(r['estimate']))
+                self.assertGreater(float(r['p975']), float(r['estimate']))
+
     def test_excluded_signal_must_match_both_builds_and_qc(self):
         signals = list(rows(OUT / 'linc02044_signals.tsv'))
         raw = dict(rsid='rs2613961', chromosome='3', base_pair_location='113110314',

@@ -1,19 +1,23 @@
 """Compare LINC02044 markers and check tagging of the excluded sigmoid signal."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from itertools import combinations
-from statistics import correlation
+from random import Random
+from statistics import correlation, quantiles
 
 from acquire_regional_sumstats import RAW
 from audit_candidate_peaks import DATA, OUT, unique
 from audit_lmod1_coverage import GWAS, source_rows
-from audit_lmod1_reference import BASE, effect_counts, populations, reference_rows, verified_range
+from audit_lmod1_reference import (BASE, effect_counts, populations, reference_rows,
+                                   sample_panel, verified_range)
 from audit_previous_stages import variant
 from report_real_coloc import rows, write_tsv
 
 LOCUS = 'chr3_112685041_113685041'
 GENE = 'ENSG00000243795.1'
 MARKERS = ('rs13086367', 'rs2613946', 'rs2399434')
+BOOTSTRAP_SEEDS = {'EUR': 20261229, 'EAS': 20261230}
+REPLICATES = 10_000
 EXCLUDED = 'rs2613961'
 SIGMOID_LEAD = 'rs2613946'
 VCF = BASE + 'ALL.chr3.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz'
@@ -57,15 +61,17 @@ def sigmoid_position(gwas, signals):
     return int(raw['Variant_id'].split('_')[0].split(':')[1])
 
 
+def dosages(bits):
+    return [a + b for a, b in zip(bits[::2], bits[1::2], strict=True)]
+
+
 def correlations(x, y):
     """Adjacent 0/1 entries are phased VCF ALT indicators for one person."""
     if len(x) != len(y) or len(x) % 2 or set(x) != {0, 1} or set(y) != {0, 1}:
         raise ValueError('Expected paired, polymorphic haplotypes')
     counts = Counter(zip(x, y))
     hap_r = correlation(x, y)
-    dosage_x = [a + b for a, b in zip(x[::2], x[1::2])]
-    dosage_y = [a + b for a, b in zip(y[::2], y[1::2])]
-    dosage_r = correlation(dosage_x, dosage_y)
+    dosage_r = correlation(dosages(x), dosages(y))
     return counts, hap_r, dosage_r
 
 
@@ -81,6 +87,40 @@ def sigmoid_stats(x, y):
     counts, hap_r, dosage_r = correlations(x, y)
     return dict(n_GA=counts[0, 0], n_GG=counts[0, 1], n_CA=counts[1, 0], n_CG=counts[1, 1],
                 haplotype_r2=f'{hap_r**2:.9f}', dosage_r2=f'{dosage_r**2:.9f}')
+
+
+def dosage_statistics(people):
+    """Keep the two comparisons to the shared marker paired in every draw."""
+    anchor, sigmoid, transverse = zip(*people, strict=True)
+    rs = correlation(anchor, sigmoid)
+    rt = correlation(anchor, transverse)
+    return rs, rt, correlation(sigmoid, transverse), rs**2 - rt**2
+
+
+def bootstrap_ld(pop, hap, labels, replicates=REPLICATES):
+    """Resample people within their source population, holding its size fixed."""
+    people = list(zip(*(dosages(hap[m]) for m in MARKERS), strict=True))
+    strata = defaultdict(list)
+    for label, person in zip(labels, people, strict=True):
+        strata[label].append(person)
+    groups = [strata[k] for k in sorted(strata)]
+    rng = Random(BOOTSTRAP_SEEDS[pop])
+    observed = dosage_statistics(people)
+    draws = []
+    for _ in range(replicates):
+        sample = [person for group in groups for person in rng.choices(group, k=len(group))]
+        # correlation raises on zero variance. Do not drop or replace such draws.
+        draws.append(dosage_statistics(sample))
+
+    pairs = [('dosage_r', x, y, '') for x, y in combinations(MARKERS, 2)]
+    stats = pairs + [('delta_r2', *MARKERS)]
+    result = []
+    for (name, a, b, c), value, series in zip(stats, observed, zip(*draws), strict=True):
+        cut = quantiles(series, n=40, method='inclusive')
+        result.append(dict(panel=pop, n_people=len(people), replicates=replicates,
+                           statistic=name, rsid1=a, rsid2=b, rsid3=c,
+                           estimate=f'{value:.9f}', p025=f'{cut[0]:.9f}', p975=f'{cut[-1]:.9f}'))
+    return result
 
 
 def audit(offline):
@@ -120,13 +160,21 @@ def audit(offline):
 
     shared = [compare(a, b, pair_stats, pop) for pop in indices for a, b in combinations(MARKERS, 2)]
     sigmoid = [compare(EXCLUDED, SIGMOID_LEAD, sigmoid_stats, pop) for pop in indices]
-    return shared, sigmoid
+    panel = sample_panel(offline)
+    bootstrap = []
+    for pop, members in indices.items():
+        labels = [panel[i][1] for i in members]
+        if len(set(labels)) != 5 or not all(labels):
+            raise ValueError(f'Unexpected source populations in {pop}')
+        bootstrap.extend(bootstrap_ld(pop, haplotypes[pop], labels))
+    return shared, sigmoid, bootstrap
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', required=True, choices=['online', 'cached'])
-    shared, sigmoid = audit(offline=parser.parse_args().source == 'cached')
+    shared, sigmoid, bootstrap = audit(offline=parser.parse_args().source == 'cached')
     write_tsv(OUT / 'linc02044_ld.tsv', shared)
     write_tsv(OUT / 'linc02044_sigmoid_ld.tsv', sigmoid)
-    print('Verified three shared pairs and the excluded sigmoid marker pair in each reference panel.')
+    write_tsv(OUT / 'linc02044_ld_bootstrap.tsv', bootstrap)
+    print(f'Checked shared and excluded marker pairs with {REPLICATES} draws per panel for shared markers.')

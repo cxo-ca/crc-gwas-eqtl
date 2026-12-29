@@ -36,7 +36,7 @@ py -B -m unittest discover -s tests -p 'test_tissue_signals.py'
 
 ### LINC02044 변이 간 상관
 
-Python 3.11 이상과 curl을 사용합니다. [계산 코드](../scripts/audit_linc02044_ld.py)는 [두 조직의 비교표](../results/followup/linc02044_precision.tsv)와 공개 원본을 대조해 [세 쌍의 집단별 상관](../results/followup/linc02044_ld.tsv)과 [S상결장 제외 변이 대조표](../results/followup/linc02044_sigmoid_ld.tsv)를 만듭니다. `online`은 없는 자료를 받고 `cached`는 로컬 자료만 읽습니다. 단위 테스트는 원본을 받지 않고 실행할 수 있습니다.
+Python 3.11 이상과 curl을 사용합니다. [계산 코드](../scripts/audit_linc02044_ld.py)는 [두 조직의 비교표](../results/followup/linc02044_precision.tsv)와 공개 원본을 대조해 [세 쌍의 집단별 상관](../results/followup/linc02044_ld.tsv), [개인별 상관의 재표집 범위](../results/followup/linc02044_ld_bootstrap.tsv), [S상결장 제외 변이 대조표](../results/followup/linc02044_sigmoid_ld.tsv)를 만듭니다. `online`은 없는 자료를 받고 `cached`는 로컬 자료만 읽습니다. 단위 테스트는 원본을 받지 않고 실행할 수 있습니다.
 
 ```powershell
 py -B scripts/audit_linc02044_ld.py --source online
@@ -63,6 +63,21 @@ py -B -m unittest discover -s tests -p 'test_linc02044_ld.py'
 [LMOD1과 같은 표본 목록](#lmod1-참조-표본의-빈도와-상관-상한)으로 헤더의 2,504명과 순서를 대조합니다. 각 위치에서 한 행만 일치해야 하며 `PASS`, 결측 없는 위상 결정 유전형, 전체 대립유전자 수와 집단별 빈도를 확인합니다. 캐시는 `data/raw/summary_statistics/` 아래 `peak_validation`(GWAS), `phase3_lmod1`(표본 목록), `phase3_linc02044`(3번 염색체)에 둡니다.
 
 `n_AA`부터 `n_GG`까지는 `rsid1`, `rsid2` 순서로 두 염기를 읽어 센 염색체 수입니다. [상관 계산](https://www.cog-genomics.org/plink/2.0/ld)에서 `haplotype_r`은 염색체별 G 유무(0 또는 1), `dosage_r`은 개인별 G 개수(0, 1, 2)의 피어슨 상관계수입니다. 각 `r2`는 반올림 전 상관계수의 제곱입니다. [검사 코드](../tests/test_linc02044_ld.py)는 조합별 개수에서 염색체 단위 상관을 다시 계산하고, 한쪽 염기 기준을 바꾸면 상관계수의 부호가 반전되는지 확인합니다.
+
+### 개인별 유전형 상관의 재표집
+
+2026-12-29에 [위 명령](#linc02044-변이-간-상관)으로 같은 GRCh37 위치·염기쌍과 Phase 3 v5b의 표본 순서·체크섬을 재확인했습니다. 드문 염기의 수는 각 위치에서 A와 G의 관측 수 중 작은 값입니다. [기존 집계표](../results/followup/linc02044_ld.tsv)에서 첫 위치의 G 개수는 `n_GA + n_GG`, 둘째 위치는 `n_AG + n_GG`이고, A 개수는 각각 전체 염색체 수에서 G 개수를 뺀 값입니다.
+
+표본 목록의 `pop`별로 [층화 부트스트랩](https://stat.ethz.ch/R-manual/R-devel/library/boot/html/boot.html)을 적용했습니다. 한 사람의 세 위치별 G 개수를 한 묶음으로 복원 추출합니다. 아래 순서로 각 세부 집단에서 원래 인원수만큼 뽑아 합친 뒤 유럽계와 동아시아계에서 따로 상관을 계산합니다. 세부 집단 안에서는 VCF의 표본 순서를 사용합니다.
+
+| 참조 표본 | 세부 집단과 인원수 | Python 난수 시드 |
+| --- | --- | ---: |
+| EUR | CEU 99, FIN 99, GBR 91, IBS 107, TSI 107 | 20261229 |
+| EAS | CDX 93, CHB 103, CHS 105, JPT 104, KHV 99 | 20261230 |
+
+Python 3.14.6의 `random.Random(seed).choices`로 표본별 10,000회 반복했습니다. [결과표](../results/followup/linc02044_ld_bootstrap.tsv)의 `dosage_r`은 개인별 G 개수의 부호 있는 상관입니다. `delta_r2`는 같은 추출에서 반올림 전 r²(rsid1, rsid2)에서 r²(rsid1, rsid3)를 뺀 값입니다. 한 위치라도 분산이 0이면 계산을 중단합니다.
+
+`estimate`는 원래 참조 표본에서 구한 값입니다. `p025`와 `p975`는 재표집 결과의 2.5, 97.5 백분위수로, [선형 보간](https://docs.python.org/3.14/library/statistics.html#statistics.quantiles)에 `statistics.quantiles(n=40, method='inclusive')`를 사용했습니다. 세 변이와 표본 구성을 고정한 [기술적 비교](../reports/tissue_signals.md#참조-표본을-다시-뽑아도-상관의-차이가-유지되는가)이며 여러 비교에 대해 동시 보정한 구간은 아닙니다.
 
 ### S상결장 G/C 변이의 참조 표본 대조
 
