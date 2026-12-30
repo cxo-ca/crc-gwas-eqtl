@@ -78,7 +78,7 @@ class TissueSignalsTest(unittest.TestCase):
             self.assertEqual((group(r), r['source_variant']), (group(aligned), aligned['eqtl_source_variant']))
             self.assertEqual(float(r['se']), float(aligned['se_eqtl']))
             counts[r['tissue']].append(int(r['an']))
-            if r['source_rsid'] in ('rs13086367', 'rs2613946', 'rs2399434'):
+            if r['source_rsid'] in ('rs13086367', 'rs2613946', 'rs2399434', 'rs2293560'):
                 self.assertEqual(int(r['an']), 636 if r['tissue'] == 'Colon_Sigmoid' else 736)
             if not wanted:
                 break
@@ -88,7 +88,7 @@ class TissueSignalsTest(unittest.TestCase):
 
     def test_linc_precision_and_trait_weights(self):
         saved = list(rows(ROOT / 'results/followup/linc02044_precision.tsv'))
-        self.assertEqual(len(saved), 6)
+        self.assertEqual(len(saved), 8)
         meta = list(rows(ROOT / 'data/processed/acquisition/gtex_expression_sdY.tsv'))
         paired = {}
         for key, fits in self.fits.items():
@@ -99,7 +99,8 @@ class TissueSignalsTest(unittest.TestCase):
             paired[key[2]] = {r['key']: float(r['se_eqtl']) for r in data}
             by_id = {r['gwas_rsids']: r for r in data}
             markers = [r for r in saved if group(r) == key]
-            self.assertCountEqual([r['rsid'] for r in markers], ['rs13086367', 'rs2613946', 'rs2399434'])
+            self.assertCountEqual([r['rsid'] for r in markers],
+                                  ['rs13086367', 'rs2613946', 'rs2399434', 'rs2293560'])
             g = {r['key']: math.exp(labf(float(r['beta_gwas']), float(r['se_gwas']), 0.2)) for r in data}
             e = {r['key']: math.exp(labf(float(r['beta_eqtl_aligned']), float(r['se_eqtl']),
                                          0.15 * float(source['sdY']))) for r in data}

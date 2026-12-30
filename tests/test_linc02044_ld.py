@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from audit_linc02044_ld import (MARKERS, OUT, bootstrap_ld, dosage_statistics, match_positions,
                                 pair_stats, rows, sigmoid_position, sigmoid_stats)
+from audit_linc02044_secondary import check_signals, compare
 
 POSITIONS = dict(zip(MARKERS, (112903888, 112825573, 112733480), strict=True))
 
@@ -114,7 +115,7 @@ class LincLDTest(unittest.TestCase):
                 pair_stats(x, bad)
 
     def test_two_tissues_and_submitted_coordinates(self):
-        fits = list(rows(OUT / 'linc02044_precision.tsv'))
+        fits = [r for r in rows(OUT / 'linc02044_precision.tsv') if r['rsid'] in MARKERS]
         raw = [dict(rsid=rsid, chromosome='3', base_pair_location=str(pos38),
                     Variant_id=f'3:{POSITIONS[rsid]}_A/G', effect_allele='G', other_allele='A',
                     hm_code='10') for rsid, pos38 in zip(MARKERS, (113185041, 113106726, 113014633))]
@@ -125,6 +126,57 @@ class LincLDTest(unittest.TestCase):
         for field, value in [('effect_allele', 'A'), ('key', '3:1:A:G'), ('gene_id', 'other')]:
             with self.assertRaises(ValueError):
                 match_positions(raw, [*fits[:-1], fits[-1] | {field: value}])
+
+    def test_sigmoid_second_uses_t_and_checks_both_tissues(self):
+        rsid = 'rs2293560'
+        raw = dict(rsid=rsid, chromosome='3', base_pair_location='113019471',
+                   Variant_id='3:112738318_C/T', other_allele='C', effect_allele='T', hm_code='10')
+        fits = [r for r in rows(OUT / 'linc02044_precision.tsv') if r['rsid'] == rsid]
+        self.assertEqual(match_positions([raw], fits, [rsid]), {rsid: 112738318})
+        for i in (0, 1):
+            with self.assertRaises(ValueError):
+                match_positions([raw], [fits[i] | dict(effect_allele='C'), fits[1 - i]], [rsid])
+
+    def test_stepwise_mapping_and_unreported_pairs(self):
+        saved = list(rows(OUT / 'linc02044_signals.tsv'))
+        hits = [(r['tissue'], r['gtex_row'], dict(rank=r['gtex_rank'], variant_id=r['variant_id']))
+                for r in saved]
+        ids = {r['rsid']: r['variant_id'] for r in saved}
+        ids['rs2613946'] = 'chr3_113106726_A_G_b38'
+        check_signals(reversed(hits), ids)
+        with self.assertRaises(ValueError):
+            check_signals(hits, ids | {'rs2293560': 'chr3_113019471_T_C_b38'})
+        with self.assertRaises(ValueError):
+            check_signals(hits[1:], ids)
+        hap = {k: [0, 0, 0, 1, 1, 1] for k in ids}
+        pair = tuple(sorted((ids['rs2399434'], ids['rs2293560'])))
+        out = compare(dict.fromkeys(ids, 1), {'test': hap}, ids, {pair: 0.0})
+        self.assertEqual({r['rsid2']: r['gtex_gene_r2'] for r in out},
+                         dict(rs13086367='NA', rs2613961='NA', rs2613946='NA', rs2399434=0.0))
+
+    def test_secondary_ld_counts_and_strand(self):
+        data = list(rows(OUT / 'linc02044_secondary_ld.tsv'))
+        # T copies, comparator ALT copies and joint counts in the same marker order.
+        expected = {'EUR': (1006, 775, [489, 391, 392, 823], [396, 269, 270, 774]),
+                    'EAS': (1008, 354, [322, 733, 731, 743], [128, 201, 198, 354])}
+        partners = ['rs13086367', 'rs2613961', 'rs2613946', 'rs2399434']
+        self.assertCountEqual([(r['panel'], r['rsid2']) for r in data],
+                              [(p, k) for p in expected for k in partners])
+        for r in data:
+            n, x, totals, joint = expected[r['panel']]
+            i = partners.index(r['rsid2'])
+            y = totals[i]
+            self.assertEqual((r['rsid1'], r['alt1'], r['alt2']), ('rs2293560', 'T', 'C' if i == 1 else 'G'))
+            a, b, c, d = (int(r['n_' + s]) for s in ('00', '01', '10', '11'))
+            self.assertEqual((a + b + c + d, c + d, b + d, d), (n, x, y, joint[i]))
+            phi = (d * n - x * y) / math.sqrt(x * (n - x) * y * (n - y))
+            self.assertAlmostEqual(float(r['haplotype_r2']), phi**2, delta=5.1e-10)
+            self.assertEqual(r['gtex_gene_r2'], '0.663576' if i == 3 else 'NA')
+            if i == 1:
+                self.assertEqual((r['haplotype_r'], r['dosage_r']), ('NA', 'NA'))
+            else:
+                self.assertAlmostEqual(float(r['haplotype_r']), phi, delta=5.1e-10)
+                self.assertAlmostEqual(float(r['dosage_r2']), float(r['dosage_r'])**2, delta=1.5e-9)
 
     def test_published_counts_and_correlations(self):
         saved = list(rows(OUT / 'linc02044_ld.tsv'))

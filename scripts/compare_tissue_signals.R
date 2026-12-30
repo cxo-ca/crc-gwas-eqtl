@@ -31,7 +31,7 @@ gwas_fields <- c('locus', 'key', 'build', 'gwas_rsids', 'effect_allele', 'other_
 priors <- c(1e-6, 1e-5, 1e-4)
 posterior <- paste0('PP_H', 0:4)
 
-# Normalize each trait over the whole region before selecting the three markers.
+# Normalize each trait over the whole region before selecting markers for display.
 expression_sd <- read_tsv('data/processed/acquisition/gtex_expression_sdY.tsv')
 linc_markers <- function(z, abf) {
   meta <- expression_sd[expression_sd$gene_id == z$gene_id[1] &
@@ -47,10 +47,12 @@ linc_markers <- function(z, abf) {
   eq <- weights(abf$lABF.df2)
   overlap <- sum(gw * eq)
   stopifnot(overlap > 0, overlap < 1, max(abs(gw * eq / overlap - abf$SNP.PP.H4)) < 1e-10)
-  markers <- c('rs13086367', 'rs2613946', 'rs2399434')
+  alleles <- c(rs13086367 = 'A:G', rs2613946 = 'A:G', rs2399434 = 'A:G', rs2293560 = 'C:T')
+  markers <- names(alleles)
   i <- match(markers, z$gwas_rsids)
   stopifnot(!anyNA(i), sum(z$gwas_rsids %in% markers) == length(markers),
-            all(z$eqtl_rsids[i] == markers), all(z$effect_allele[i] == 'G'), all(z$other_allele[i] == 'A'))
+            all(z$eqtl_rsids[i] == markers),
+            all(paste(z$other_allele[i], z$effect_allele[i], sep = ':') == alleles))
   data.frame(locus = z$locus[i], gene_id = z$gene_id[i], tissue = z$tissue[i],
              expression_n = meta$n, sdY = meta$sdY, n_shared = nrow(z),
              key = z$key[i], rsid = markers, effect_allele = z$effect_allele[i],
@@ -127,7 +129,7 @@ for (symbol in names(ids)) {
   }
 }
 markers <- bind_rows(lapply(result, '[[', 'markers'))
-stopifnot(nrow(markers) == 6L)
+stopifnot(nrow(markers) == 8L)
 write_tsv(bind_rows(lapply(result, '[[', 'signals')), 'results/followup/tissue_signals.tsv')
 write_tsv(markers, 'results/followup/linc02044_precision.tsv')
 cat('Matched GWAS inputs for both pairs. Verified 15 refits and 75 posteriors.\n')

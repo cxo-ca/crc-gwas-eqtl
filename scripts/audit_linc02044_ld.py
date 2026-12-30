@@ -19,30 +19,33 @@ MARKERS = ('rs13086367', 'rs2613946', 'rs2399434')
 BOOTSTRAP_SEEDS = {'EUR': 20261229, 'EAS': 20261230}
 REPLICATES = 10_000
 EXCLUDED = 'rs2613961'
-SIGMOID_LEAD = 'rs2613946'
+ANCHOR, SIGMOID_LEAD, TRANSVERSE_LEAD = MARKERS
+SIGMOID_SECOND = 'rs2293560'
+ALLELES = {**dict.fromkeys(MARKERS, ('A', 'G')), EXCLUDED: ('G', 'C'), SIGMOID_SECOND: ('C', 'T')}
 VCF = BASE + 'ALL.chr3.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz'
 CACHE = RAW / 'phase3_linc02044'
 
 
-def match_positions(gwas, precision):
+def match_positions(gwas, precision, markers=MARKERS):
     """Tie submitted GRCh37 identifiers to GRCh38 keys and effect alleles in both fits."""
-    records = [r for r in gwas if r['rsid'] in MARKERS]
+    records = [r for r in gwas if r['rsid'] in markers]
     positions = {}
-    for rsid in MARKERS:
+    for rsid in markers:
+        ref, alt = ALLELES[rsid]
         raw = unique((r for r in records if r['rsid'] == rsid), rsid)
         location, alleles = raw['Variant_id'].split('_')
         chrom, pos = location.split(':')
         if (chrom != '3' or raw['chromosome'] != '3' or raw['hm_code'] != '10'
-                or alleles != 'A/G' or (raw['other_allele'], raw['effect_allele']) != ('A', 'G')):
+                or alleles != f'{ref}/{alt}' or (raw['other_allele'], raw['effect_allele']) != (ref, alt)):
             raise ValueError(f'Unexpected GWAS orientation at {rsid}')
         for tissue in ('Colon_Sigmoid', 'Colon_Transverse'):
             fit = unique((r for r in precision if r['rsid'] == rsid and r['tissue'] == tissue), rsid)
             if (fit['locus'], fit['gene_id'], fit['key'], fit['effect_allele']) != (
-                    LOCUS, GENE, variant(raw, 'gwas'), 'G'):
+                    LOCUS, GENE, variant(raw, 'gwas'), alt):
                 raise ValueError(f'Tissue alignment mismatch at {rsid}')
         positions[rsid] = int(pos)
-    if len(set(positions.values())) != len(MARKERS):
-        raise ValueError('Expected three distinct GRCh37 positions')
+    if len(set(positions.values())) != len(markers):
+        raise ValueError('Expected distinct GRCh37 positions')
     return positions
 
 
@@ -123,11 +126,11 @@ def bootstrap_ld(pop, hap, labels, replicates=REPLICATES):
     return result
 
 
-def audit(offline):
+def reference_haplotypes(offline, markers=MARKERS):
     region = unique((r for r in rows(DATA / 'acquisition/regions.tsv') if r['locus'] == LOCUS), LOCUS)
     precision = list(rows(OUT / 'linc02044_precision.tsv'))
-    gwas = [r for r in source_rows(GWAS, region, offline) if r['rsid'] in (*MARKERS, EXCLUDED)]
-    positions = match_positions(gwas, precision)
+    gwas = [r for r in source_rows(GWAS, region, offline) if r['rsid'] in (*markers, EXCLUDED)]
+    positions = match_positions(gwas, precision, markers)
     positions[EXCLUDED] = sigmoid_position(gwas, rows(OUT / 'linc02044_signals.tsv'))
     if positions[SIGMOID_LEAD] != 112825573 or len(set(positions.values())) != len(positions):
         raise ValueError('Unexpected sigmoid marker positions')
@@ -140,7 +143,7 @@ def audit(offline):
     haplotypes = {pop: {} for pop in indices}
     for rsid, pos in positions.items():
         row = unique(records[pos], rsid)
-        ref, alt = ('G', 'C') if rsid == EXCLUDED else ('A', 'G')
+        ref, alt = ALLELES[rsid]
         if row[3:5] != [ref, alt]:
             raise ValueError(f'Unexpected VCF REF/ALT at {rsid}')
         # Use the reference panel ALT for counting, even when study strand is uncertain.
@@ -151,6 +154,14 @@ def audit(offline):
             if sum(bits) != counts[pop]:
                 raise ValueError(f'ALT count mismatch for {rsid} in {pop}')
             haplotypes[pop][rsid] = bits
+
+    ids = {r['rsid']: f"chr3_{r['base_pair_location']}_{r['other_allele']}_{r['effect_allele']}_b38"
+           for r in gwas}
+    return positions, indices, haplotypes, ids
+
+
+def audit(offline):
+    positions, indices, haplotypes, _ = reference_haplotypes(offline)
 
     def compare(a, b, stats, pop):
         hap = haplotypes[pop]

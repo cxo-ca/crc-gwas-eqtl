@@ -25,7 +25,7 @@ py -B -m unittest discover -s tests -p 'test_tissue_signals.py'
 
 `coloc.abf`로 p1과 p2는 10⁻⁴, p12는 10⁻⁶·10⁻⁵·10⁻⁴로 설정해 총 15회 다시 계산합니다. [기존 H0~H4](../results/coloc/20260923_094957_real/coloc_sensitivity.tsv) 및 H4 조건부 대표 변이와 일치하는지 확인한 뒤 [조직별 비교표](../results/followup/tissue_signals.tsv)와 아래 비교표를 씁니다. 표의 H0~H4는 검증한 기존 값을 사용합니다. `snp_pp_given_h4`는 H4를 가정할 때 대표 변이에 부여되는 확률이고, `eqtl_p_rank`는 공통 변이 중 대표 변이보다 eQTL p값이 작은 변이 수에 1을 더한 값입니다.
 
-[LINC02044 비교표](../results/followup/linc02044_precision.tsv)는 세 변이와 두 조직의 6행입니다. `expression_n`과 `sdY`는 [GTEx v8 발현 행렬의 표본 수와 표준편차](../data/processed/acquisition/gtex_expression_sdY.tsv)입니다. 변이별 대립유전자 수는 [수집 자료](../data/processed/acquisition/eqtl.regional.tsv.gz)에서 헤더를 제외한 1번부터 시작하는 `eqtl_source_row`로 확인합니다. 같은 키로 정렬한 3,248쌍에서 표준오차 비율(S상결장/횡행결장)의 중앙값과, 각 표준오차를 해당 조직의 `sdY`로 나눈 뒤의 비율 중앙값을 출력합니다. 효과와 표준오차를 사용한 모형에 표본 수를 별도로 대입하지 않습니다.
+[LINC02044 비교표](../results/followup/linc02044_precision.tsv)는 네 변이와 두 조직의 8행입니다. 각 조직에서 공통 입력 3,248개 전체로 모형을 적합한 뒤 표시할 네 변이를 고릅니다. `rs2293560`은 C/T, 나머지 세 변이는 A/G 순서로 다른 대립유전자와 효과 대립유전자를 확인합니다. `expression_n`과 `sdY`는 [GTEx v8 발현 행렬의 표본 수와 표준편차](../data/processed/acquisition/gtex_expression_sdY.tsv)입니다. 변이별 대립유전자 수는 [수집 자료](../data/processed/acquisition/eqtl.regional.tsv.gz)에서 헤더를 제외한 1번부터 시작하는 `eqtl_source_row`로 확인합니다. 같은 키로 정렬한 3,248쌍에서 표준오차 비율(S상결장/횡행결장)의 중앙값과, 각 표준오차를 해당 조직의 `sdY`로 나눈 뒤의 비율 중앙값을 출력합니다. 효과와 표준오차를 사용한 모형에 표본 수를 별도로 대입하지 않습니다.
 
 [Giambartolomei 등(2014) 그림 1](https://doi.org/10.1371/journal.pgen.1004383.g001)의 단일 원인 변이 가정과 [coloc 5.2.3의 계산식](https://github.com/chr1swallace/coloc/blob/v5.2.3/R/claudia.R#L89-L115)을 사용합니다. 각 변이의 근사 베이즈 인자(ABF)를 형질별 구간 합계로 나눈 비중을 각각 `gᵢ`(대장암, `gwas_abf_share`), `eᵢ`(발현, `eqtl_abf_share`)로 둡니다. 분모에는 공통 변이 3,248개를 모두 포함합니다. `Q = Σ gᵢ eᵢ`(`sum_products`)는 같은 위치에 모인 근거를 나타냅니다. 이 값 자체를 공유 확률로 해석할 수 없습니다.
 
@@ -118,6 +118,21 @@ py -B -m unittest discover -s tests -p 'test_linc02044_signals.py'
 [기준선 체크섬](../results/coloc/20260923_094957_real/input_sha256.tsv)으로 수집 GWAS·eQTL, 정제 제외표, 공통 입력을 검증합니다. 조직과 GRCh38 위치·염기 순서·rsID를 대조합니다. `gwas_row`와 `eqtl_row`는 수집 자료의 행 번호입니다. 두 자료에서 모두 `palindromic_snp`로 제외된 경우 공통 입력 순위는 `NA`입니다. `shared_eqtl_rank`는 조직별 공통 입력 3,248개에서 해당 변이보다 작은 발현 p값 개수에 1을 더한 값입니다.
 
 공개 LD 자료의 768개 변이 중 557개가 공통 입력과 일치합니다. 방향을 바꾼 중복 쌍과 자기 자신과의 쌍을 허용하지 않고, 46,992쌍 중 양쪽 변이 ID가 모두 일치한 28,284쌍을 셉니다. `gtex_r2_to_lead`는 [GTEx 시각화의 r² 표기](https://github.com/broadinstitute/gtex-viz/blob/f9d18299b2bcb69e4a919a4afa359c99a33fbc3b/src/GeneEqtlVisualizer.js#L855)에 따라 각 변이와 공통 입력의 발현 1위 변이를 비교합니다. 두 변이가 같거나 쌍이 반환되지 않으면 `NA`로 기록합니다. [해석 범위](../reports/tissue_signals.md#gtex가-구분한-발현-신호)를 참고하세요.
+
+### S상결장 두 번째 발현 신호의 대조
+
+[분석 코드](../scripts/audit_linc02044_secondary.py)는 위 [GTEx v8 원본 두 파일](#gtex-v8의-조건부-발현-신호-대조)과 [GWAS 구간·1000 Genomes Phase 3 v5b 자료](#linc02044-변이-간-상관)를 사용합니다. 2026-12-30에 원본을 다시 내려받아 위 체크섬과 대조했고, 캐시만으로도 [8행 집계표](../results/followup/linc02044_secondary_ld.tsv)가 동일하게 생성됐습니다. 저장소의 `linc02044_precision.tsv`와 `linc02044_signals.tsv`를 사용하며 재생성할 때는 각각 위 R 비교와 GTEx 대조를 먼저 실행합니다.
+
+```powershell
+py -B scripts/audit_linc02044_secondary.py --source online
+py -B scripts/audit_linc02044_secondary.py --source cached
+py -B -m unittest discover -s tests -p 'test_linc02044_ld.py'
+py -B -m unittest discover -s tests -p 'test_tissue_signals.py'
+```
+
+- `rs2293560`은 S상결장 단계적 회귀 2,682행의 `chr3_113019471_C_T_b38`입니다. [GWAS 구간 자료](../data/processed/acquisition/gwas.regional.tsv.gz) 43,362행과 [발현 구간 자료](../data/processed/acquisition/eqtl.regional.tsv.gz)의 S상결장 35,167행·횡행결장 381,677행에서 T 기준 효과를 확인했습니다. 제출 식별자는 `3:112738318_C/T`(GRCh37), 정렬 코드는 10입니다. 다른 네 위치도 같은 기준으로 좌표와 염기를 대조하되 [G/C 변이](#s상결장-gc-변이의-참조-표본-대조)의 연구 표본 내 가닥은 미확인입니다.
+- `n_00`부터 `n_11`까지는 같은 염색체에서 두 위치를 순서대로 읽은 수입니다. 1은 해당 위치의 대체 염기(`alt1`, `alt2`), 0은 참조 염기입니다. 첫 위치에 대체 염기가 있을 때 둘째에도 있는 비율은 `n_11 / (n_10 + n_11)`, 반대 방향은 `n_11 / (n_01 + n_11)`입니다. `haplotype_r`은 염색체별, `dosage_r`은 개인별 상관입니다. G/C가 포함된 쌍은 두 상관의 제곱만 보고합니다.
+- `gtex_gene_r2`는 두 집단에 같은 GTEx 공개 값을 표시합니다. 응답의 `data`에서 1부터 센 22,629번째 쌍은 `chr3_113014633_A_G_b38`과 `chr3_113019471_C_T_b38`이며 값은 0.663576입니다. 나머지 비교 쌍은 응답에 없어 `NA`로 표시했습니다. [해석과 한계](../reports/tissue_signals.md#s상결장의-두-번째-신호는-어느-변이와-함께-나타나는가)
 
 ### LINC02044 공통 변이의 참조 집단별 범위
 
