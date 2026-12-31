@@ -134,6 +134,29 @@ py -B -m unittest discover -s tests -p 'test_tissue_signals.py'
 - `n_00`부터 `n_11`까지는 같은 염색체에서 두 위치를 순서대로 읽은 수입니다. 1은 해당 위치의 대체 염기(`alt1`, `alt2`), 0은 참조 염기입니다. 첫 위치에 대체 염기가 있을 때 둘째에도 있는 비율은 `n_11 / (n_10 + n_11)`, 반대 방향은 `n_11 / (n_01 + n_11)`입니다. `haplotype_r`은 염색체별, `dosage_r`은 개인별 상관입니다. G/C가 포함된 쌍은 두 상관의 제곱만 보고합니다.
 - `gtex_gene_r2`는 두 집단에 같은 GTEx 공개 값을 표시합니다. 응답의 `data`에서 1부터 센 22,629번째 쌍은 `chr3_113014633_A_G_b38`과 `chr3_113019471_C_T_b38`이며 값은 0.663576입니다. 나머지 비교 쌍은 응답에 없어 `NA`로 표시했습니다. [해석과 한계](../reports/tissue_signals.md#s상결장의-두-번째-신호는-어느-변이와-함께-나타나는가)
 
+### LINC02044 조직별 빈도와 상관 상한
+
+[빈도 대조 코드](../scripts/audit_linc02044_frequencies.py)는 [앞서 대조한 다섯 변이](#s상결장-두-번째-발현-신호의-대조)에서 GTEx v8의 두 조직과 1000 Genomes Phase 3 v5b의 유럽계·동아시아계 표본을 비교합니다. `online`은 누락된 참조 파일을 받고 `cached`는 로컬 자료만 읽습니다. [단위 테스트](../tests/test_linc02044_frequencies.py)는 내려받기 없이 실행됩니다.
+
+```powershell
+py -B scripts/audit_linc02044_frequencies.py --source online
+py -B scripts/audit_linc02044_frequencies.py --source cached
+py -B -m unittest discover -s tests -p 'test_linc02044_frequencies.py'
+```
+
+[입력 체크섬](../results/coloc/20260923_094957_real/input_sha256.tsv)으로 발현 구간 표와 조직별 표본 수 파일을 검증합니다. [빈도표](../results/followup/linc02044_frequencies.tsv)의 `eqtl_row`는 `eqtl.regional.tsv.gz`에서 헤더를 제외하고 1부터 센 행입니다. GRCh38 좌표·rsID·염기쌍을 대조하고, 각 위치의 `an`이 조직별 표본 수의 두 배인지 확인합니다. [GTEx 단계적 회귀](#gtex-v8의-조건부-발현-신호-대조)에 실린 네 행에서는 `maf`도 교차 검증합니다. G/C 변이 `rs2613961`은 빈도만 대조하며 공위치 입력에는 계속 제외합니다.
+
+2026-12-31에 [EBI의 GTEx v8 재배포 자료](https://ftp.ebi.ac.uk/pub/databases/spot/eQTL/imported/GTEx_V8/ge/)에서 GRCh38 3번 염색체 112685041–113685041 구간을 다시 받아 열 개 행의 `maf`와 `an`을 대조했습니다. 아래는 `audit_lmod1_coverage.source_rows`가 반환한 구간 전체의 해시입니다. 헤더를 빼고 각 행 끝에 LF를 붙였으며, 색인 해시는 압축된 `.tbi` 파일 기준입니다.
+
+| 파일 | 구간 행 수 | 구간 SHA-256 | 색인 SHA-256 |
+| --- | ---: | --- | --- |
+| Colon_Sigmoid.tsv.gz | 112,058 | `c7819d402260f7e2b3b1a9897ff466aa34a9be209f31f62effea8ab2a966d4d3` | `d657eaf121e28dda8f300ae6365194b70640de7b2bfefe77a3ff717339510c7d` |
+| Colon_Transverse.tsv.gz | 127,010 | `483127008ca1f8871e0679b157ba98a827c842511928c717e8600961ce316f85` | `85879c81902e77a52afaf1b01cc08d29044ffca2995bc84cdea726ec634ef54f` |
+
+GTEx는 보고된 소수 대립유전자 빈도(`maf`)를 그대로 사용합니다. 이 값으로 효과 염기의 빈도나 실제 관측 횟수를 추정하지 않습니다. 참조 표본은 [검증한 유전형](#linc02044-변이-간-상관)에서 두 염기 중 적게 관찰된 쪽을 세고, 그 빈도와 GTEx 빈도의 절대 차이에 100을 곱해 `*_gap_pp`(퍼센트포인트)를 계산합니다.
+
+두 위치가 같은 염색체 집합에서 관찰됐다고 가정합니다. 소수 대립유전자 빈도를 작은 순서로 `p ≤ q ≤ 0.5`라 두면 [염색체별 r² 상한](../results/followup/linc02044_r2_bounds.tsv)은 `p(1−q) / [q(1−p)]`입니다. [VanLiere와 Rosenberg(2008) 식 2~5와 표 1](https://doi.org/10.1016/j.tpb.2008.05.006)에 따라 두 염기가 동시에 나타날 수 있는 빈도의 양 끝에서 r²를 계산해 큰 값을 택합니다. 한쪽 염기 기준을 바꿔도 r²는 같습니다. 인원수만 같다고 두 위치의 실제 관측 대상까지 같다고 보장할 수는 없습니다. [결과와 적용 범위](../reports/tissue_signals.md#두-조직의-빈도에서-가능한-상관의-범위)
+
 ### LINC02044 공통 변이의 참조 집단별 범위
 
 [대조 코드](../scripts/audit_linc02044_coverage.py)는 Python 3.11 이상과 curl을 사용합니다. `online`은 없는 자료를 내려받고 `cached`는 캐시만 사용합니다. 두 명령 모두 [범주별 집계표](../results/followup/linc02044_coverage.tsv)만 씁니다. [단위 테스트](../tests/test_linc02044_coverage.py)는 다운로드 없이 실행합니다.
