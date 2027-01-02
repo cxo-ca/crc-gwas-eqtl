@@ -34,19 +34,27 @@ class LincCoverageTest(unittest.TestCase):
         var, ref, alt = ['0|0', '0|1'], ['0|0'] * 2, ['1|1'] * 2
         for eur, eas, label in [(var, var, 'both'), (var, alt, 'EUR_only'),
                                 (ref, var, 'EAS_only'), (ref, alt, 'neither')]:
-            self.assertEqual(classify('G', 'A', vcf(eur, eas), PANELS), label)
+            site = classify('G', 'A', vcf(eur, eas), PANELS)
+            self.assertEqual(site.category, label)
+            self.assertEqual(site.maf, {'EUR': 0.25 if eur == var else 0,
+                                        'EAS': 0.25 if eas == var else 0})
+        self.assertEqual(classify('G', 'A', vcf(['1|0', '1|1'], ref), PANELS).maf['EUR'], 0.25)
         with self.assertRaisesRegex(ValueError, 'heterozygous'):
             classify('G', 'A', vcf(['0|1', '1|0'], var), PANELS)
         for a, b, label in [('G', 'C,A', 'multi_exact'), ('GT', 'AT,G', 'multi_padded'),
                             ('GT', 'AG,G', 'allele_mismatch'), ('G', 'T', 'allele_mismatch')]:
-            self.assertEqual(classify('G', 'A', ['3', '50', '.', a, b], PANELS), label)
+            site = classify('G', 'A', ['3', '50', '.', a, b], PANELS)
+            self.assertEqual(site.category, label)
+            self.assertIsNone(site.maf)
 
     def test_absence_requires_flanks_and_duplicate_records_fail(self):
         selected = {p: (dict(other_allele='G', effect_allele='A'), None, '10') for p in (50, 51)}
         def block(*positions):
             lines = ''.join(f'3\t{p}\t.\tG\tC,A\n' for p in positions)
             return gzip.compress(('partial\n' + lines + 'partial').encode())
-        self.assertEqual(coverage(block(40, 50, 60), selected, PANELS), ['multi_exact', 'position_absent'])
+        sites = coverage(block(40, 50, 60), selected, PANELS)
+        self.assertEqual([s.category for s in sites], ['multi_exact', 'position_absent'])
+        self.assertTrue(all(s.maf is None for s in sites))
         for bad in (block(50, 60), block(40, 50), block(40, 50, 50, 60)):
             with self.assertRaises(ValueError):
                 coverage(bad, selected, PANELS)

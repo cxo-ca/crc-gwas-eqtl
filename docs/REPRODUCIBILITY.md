@@ -177,6 +177,25 @@ py -B -m unittest discover -s tests -p 'test_linc02044_coverage.py'
 
 두 조직의 기본 설정(`p12=1e-5`)에서 전체 입력으로 R `coloc 5.2.3`을 다시 실행했습니다. H0–H4 사후확률 10개는 기존 값과 절대 오차 10⁻¹⁰ 이내, 7개 범주의 비중 35개는 Python 집계와 상대 오차 10⁻⁹ 이내에서 일치했습니다. [해석과 한계](../reports/tissue_signals.md#공통-변이의-참조-집단별-범위)를 함께 확인하세요.
 
+### LINC02044 공통 변이의 빈도 비교
+
+[구간 빈도 비교 코드](../scripts/audit_linc02044_regional_maf.py)는 위의 [참조 범위 검증](#linc02044-공통-변이의-참조-집단별-범위)을 재사용합니다. `online`은 없는 참조 파일을 받습니다. `cached`는 로컬 캐시만 읽습니다. 두 명령은 같은 [조직별 집계표](../results/followup/linc02044_regional_maf.tsv)를 생성합니다.
+
+```powershell
+py -B scripts/audit_linc02044_regional_maf.py --source online
+py -B scripts/audit_linc02044_regional_maf.py --source cached
+py -B -m unittest discover -s tests -p 'test_linc02044_*.py'
+```
+
+2027-01-02에 [GTEx v8 재배포 구간](#linc02044-조직별-빈도와-상관-상한)을 다시 받아 두 조직의 구간 및 색인 해시가 위 기록과 일치하는지 확인했습니다. 정렬 입력의 `eqtl_source_row`로 원래 발현 행을 찾고 조직·GRCh38 좌표·염기·변이 ID를 대조합니다. 조직마다 3,248개 모두에서 원본과 저장된 `maf`, `an`이 일치했습니다.
+
+- `all`은 전체 입력입니다. `full_an`과 `reduced_an`은 집계한 대립유전자 수가 각각 조직별 표본 수의 두 배와 같거나 작은 경우입니다. 두 조직 모두 0보다 크고 표본 수의 두 배 이하인 짝수만 허용합니다.
+- 정확히 일치하는 이대립유전자 변이에서 참조 빈도는 두 염기 중 적은 쪽의 개수를 집계 수로 나눈 값입니다. 한 종류만 관찰되면 0입니다. GTEx가 보고한 소수 대립유전자 빈도와의 절대 차이에 100을 곱해 퍼센트포인트로 나타냅니다. `both`는 두 표본에서 모두 다형인 변이만 비교하는 별도 집계입니다.
+- `EUR_closer`, `EAS_closer`, `tie`는 반올림 전 두 차이의 대소로 구분합니다. `unavailable`은 대응할 참조 빈도가 없는 행입니다. 각 행에서 중앙값은 비교 가능한 `n_compared`개만 사용합니다. 분류는 보고된 빈도에 따른 기술 통계이며 표본 오차를 반영한 검정은 수행하지 않았습니다.
+- `gwas_abf_share`, `eqtl_abf_share`, `share_given_h4`는 각각 대장암, 해당 조직 발현, 원인 변이 공유 가정 아래의 [기존 가중치](#linc02044-공통-변이의-참조-집단별-범위)를 합한 값입니다. 분모는 비교 불가 변이까지 포함한 3,248개 전체입니다. 집계 수별 두 행과 빈도 비교별 네 행은 각각 전체를 나누므로 두 분류를 합산하지 않습니다.
+
+두 조직의 전체 입력으로 R `coloc 5.2.3`의 기본 설정을 다시 계산했습니다. 조직당 8개 행의 표본 집계와 빈도 차이 중앙값을 대조했고, 가중치 합 48개가 Python 결과와 상대 오차 10⁻⁹ 이내에서 일치했습니다. [결과와 한계](../reports/tissue_signals.md#공통-변이-전체의-조직별-빈도-비교)
+
 ## 누락된 GWAS 변이와 공통 입력의 순위 확인
 
 Python 3.11 이상에서 첫 명령만 실행하면 저장소 안의 자료로 [11개 조합의 검증표](../results/followup/candidate_peak_qc.tsv)를 다시 만듭니다. [검증 코드](../scripts/audit_candidate_peaks.py)는 조합별 검토표와 [기존 누락 감사](../results/final/missing_peak_audit.tsv)를 구간·버전 포함 유전자 ID·조직으로 연결합니다. `missing_trait=eqtl`은 GWAS 변이가 eQTL 쪽에 없는 경우입니다. `regional_row`는 [수집 GWAS 표](../data/processed/acquisition/gwas.regional.tsv.gz)에서 헤더를 제외하고 1부터 센 행 번호입니다. 순위는 [정제 GWAS](../data/processed/harmonization/gwas.cleaned.tsv.gz)와 [공통 입력](../data/processed/harmonization/shared.aligned.tsv.gz)으로 계산합니다.

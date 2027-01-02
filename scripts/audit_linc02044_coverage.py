@@ -4,6 +4,8 @@ import gzip
 import io
 import math
 from collections import defaultdict
+from fractions import Fraction
+from typing import NamedTuple
 
 from audit_candidate_peaks import DATA, OUT, unique
 from audit_linc02044_ld import CACHE, LOCUS, VCF
@@ -53,29 +55,38 @@ def targets(offline):
     return selected
 
 
+class Site(NamedTuple):
+    category: str
+    # A monomorphic sample has MAF zero. An unresolved record has no frequency.
+    maf: dict[str, Fraction] | None = None
+
+
 def classify(ref, alt, row, indices):
     """Keep unsplit multi-ALT records out of biallelic genotype counts."""
     if ',' in row[4]:
         alts = row[4].split(',')
         if row[3] == ref and alt in alts:
-            return 'multi_exact'
+            return Site('multi_exact')
         # A shared right-hand suffix can pad a SNP beside a longer allele.
         if row[3].startswith(ref) and (alt + row[3][1:]) in alts:
-            return 'multi_padded'
-        return 'allele_mismatch'
+            return Site('multi_padded')
+        return Site('allele_mismatch')
     if row[3:5] != [ref, alt]:
-        return 'allele_mismatch'
+        return Site('allele_mismatch')
     target = dict(pos=row[1], other_allele=ref, effect_allele=alt)
     variable = []
+    maf = {}
     for pop, count in effect_counts(target, row, indices):
         members = indices[pop]
-        if 0 < count < 2 * len(members):
+        n = 2 * len(members)
+        maf[pop] = Fraction(min(count, n - count), n)
+        if maf[pop]:
             if count == len(members) and all(row[9 + i].count('1') == 1 for i in members):
                 raise ValueError(f'Constant heterozygous dosage at {row[1]} in {pop}')
             variable.append(pop)
     if len(variable) == 1:
-        return variable[0] + '_only'
-    return 'both' if variable else 'neither'
+        return Site(variable[0] + '_only', maf)
+    return Site('both' if variable else 'neither', maf)
 
 
 def coverage(block, selected, indices):
@@ -101,40 +112,51 @@ def coverage(block, selected, indices):
                                    line.decode().rstrip('\n').split('\t'), indices)
     if first is None or first >= min(selected) or last <= max(selected):
         raise ValueError('VCF slice does not flank the full input')
-    return [status.get(pos, 'position_absent') for pos in selected]
+    return [status.get(pos, Site('position_absent')) for pos in selected]
 
 
-def summarize(selected, labels):
-    """Sum original evidence weights within each class, preserving the full denominator."""
-    grouped = defaultdict(list)
+def evidence_weights(selected):
+    """Normalize each trait and each conditional H4 distribution over the full input."""
     weights = defaultdict(list)
-    for i, ((s, t, code), label) in enumerate(zip(selected.values(), labels, strict=True)):
-        grouped[label].append((i, code))
+    for s, t, _ in selected.values():
         gw = labf(float(s['beta_gwas']), float(s['se_gwas']), 0.2)
         weights['gwas_abf_share'].append(gw)
         for tissue, r in [('sigmoid', s), ('transverse', t)]:
             eq = labf(float(r['beta_eqtl_aligned']), float(r['se_eqtl']), 0.15 * float(r['sdY']))
             weights[tissue + '_abf_share'].append(eq)
             weights[tissue + '_share_given_h4'].append(gw + eq)
-    totals = {k: logsum(v) for k, v in weights.items()}
+    for k, values in weights.items():
+        total = logsum(values)
+        weights[k] = [math.exp(v - total) for v in values]
+    return weights
+
+
+def summarize(selected, labels):
+    grouped = defaultdict(list)
+    for i, ((_, _, code), label) in enumerate(zip(selected.values(), labels, strict=True)):
+        grouped[label].append((i, code))
+    weights = evidence_weights(selected)
     result = []
     for label, members in sorted(grouped.items()):
         row = dict(category=label, n=len(members), n_hm11=sum(c == '11' for _, c in members))
         for k, values in weights.items():
-            share = math.fsum(math.exp(values[i] - totals[k]) for i, _ in members)
+            share = math.fsum(values[i] for i, _ in members)
             row[k] = f'{share:.12g}'
         result.append(row)
     return result
 
 
-def audit(offline):
-    selected = targets(offline)
+def reference_sites(selected, offline):
     header = verified_range(CACHE / 'header.bgz', VCF, 0, 9163,
                             '8d9df51d2cc3cf802de54a18186d1199bba657f8fb53f7ca2e5d0e1a5e163439', offline)
     block = verified_range(CACHE / 'ld_coverage.bgz', VCF, 602542840, 608454182,
                            'c8bceafae21f459b214ce1174ffa291c17edd3cc5fcb9013a3486ad87102cb9c', offline)
-    labels = coverage(block, selected, populations(offline, vcf_header=header))
-    return summarize(selected, labels)
+    return coverage(block, selected, populations(offline, vcf_header=header))
+
+
+def audit(offline):
+    selected = targets(offline)
+    return summarize(selected, [site.category for site in reference_sites(selected, offline)])
 
 
 if __name__ == '__main__':
