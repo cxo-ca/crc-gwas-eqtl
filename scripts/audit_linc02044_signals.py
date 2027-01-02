@@ -13,7 +13,7 @@ from shutil import which
 from acquire_regional_sumstats import RAW
 from audit_candidate_peaks import DATA, OUT, ROOT, unique
 from audit_linc02044_ld import GENE, LOCUS
-from report_real_coloc import rows, sha, write_tsv
+from report_real_coloc import labf, logsum, rows, sha, write_tsv
 
 TISSUES = ('Colon_Sigmoid', 'Colon_Transverse')
 ARCHIVE = 'GTEx_Analysis_v8_eQTL_independent'
@@ -77,6 +77,41 @@ def study_rows(relative):
             yield i, r
 
 
+def signal_coverage(tissue, data, hits, ld):
+    """Partition the full marginal input, keeping each sentinel out of pair counts."""
+    first, second = sorted(hits, key=lambda h: int(h['gtex_rank']))
+    a, b = first['variant_id'], second['variant_id']
+    groups = {k: [] for k in ('rank1_self', 'rank2_self', 'both', 'rank1_only', 'rank2_only', 'neither')}
+    evidence = {'eqtl_abf_share': [], 'gwas_abf_share': [], 'share_given_h4': []}
+    for i, (vid, r) in enumerate(data.items()):
+        if vid in (a, b):
+            group = 'rank1_self' if vid == a else 'rank2_self'
+        else:
+            one = tuple(sorted((a, vid))) in ld
+            two = tuple(sorted((b, vid))) in ld
+            if one and two:
+                group = 'both'
+            elif one or two:
+                group = 'rank1_only' if one else 'rank2_only'
+            else:
+                group = 'neither'
+        groups[group].append(i)
+        gw = labf(float(r['beta_gwas']), float(r['se_gwas']), 0.2)
+        eq = labf(float(r['beta_eqtl_aligned']), float(r['se_eqtl']), 0.15 * float(r['sdY']))
+        evidence['eqtl_abf_share'].append(eq)
+        evidence['gwas_abf_share'].append(gw)
+        evidence['share_given_h4'].append(gw + eq)
+
+    totals = {k: logsum(values) for k, values in evidence.items()}
+    for group, members in groups.items():
+        row = dict(tissue=tissue, rank1_rsid=first['rsid'], rank2_rsid=second['rsid'],
+                   between_r2=ld.get(tuple(sorted((a, b))), 'NA'), group=group, n=len(members))
+        for k, values in evidence.items():
+            share = math.fsum(math.exp(values[i] - totals[k]) for i in members)
+            row[k] = f'{share:.12g}'
+        yield row
+
+
 def audit(official, ld):
     gwas = list(study_rows('acquisition/gwas.regional'))
     eqtl = list(study_rows('acquisition/eqtl.regional'))
@@ -131,7 +166,11 @@ def audit(official, ld):
                            gwas_row=gi, eqtl_row=ei, input_status=status, shared_eqtl_rank=rank,
                            h4_rsid=fit['h4_rsid'], shared_eqtl_lead=fit['min_eqtl_p_rsid'],
                            gtex_r2_to_lead=ld.get(tuple(sorted((lead, vid))), 'NA')))
-    return result, coverage
+    by_signal = []
+    for tissue, data in aligned.items():
+        hits = [r for r in result if r['tissue'] == tissue]
+        by_signal.extend(signal_coverage(tissue, data, hits, ld))
+    return result, coverage, by_signal
 
 
 if __name__ == '__main__':
@@ -140,6 +179,7 @@ if __name__ == '__main__':
     offline = parser.parse_args().source == 'cached'
     table = signals(read_source(ARCHIVE + '.tar', offline))
     pairs = ld_pairs(json.loads(read_source('ld.json', offline)))
-    result, coverage = audit(table, pairs)
+    result, coverage, by_signal = audit(table, pairs)
     write_tsv(OUT / 'linc02044_signals.tsv', result)
+    write_tsv(OUT / 'linc02044_gtex_ld_coverage.tsv', by_signal)
     print(json.dumps(coverage))

@@ -119,6 +119,18 @@ py -B -m unittest discover -s tests -p 'test_linc02044_signals.py'
 
 공개 LD 자료의 768개 변이 중 557개가 공통 입력과 일치합니다. 방향을 바꾼 중복 쌍과 자기 자신과의 쌍을 허용하지 않고, 46,992쌍 중 양쪽 변이 ID가 모두 일치한 28,284쌍을 셉니다. `gtex_r2_to_lead`는 [GTEx 시각화의 r² 표기](https://github.com/broadinstitute/gtex-viz/blob/f9d18299b2bcb69e4a919a4afa359c99a33fbc3b/src/GeneEqtlVisualizer.js#L855)에 따라 각 변이와 공통 입력의 발현 1위 변이를 비교합니다. 두 변이가 같거나 쌍이 반환되지 않으면 `NA`로 기록합니다. [해석 범위](../reports/tissue_signals.md#gtex가-구분한-발현-신호)를 참고하세요.
 
+### 발현 신호별 공개 상관 자료 검증
+
+위 [GTEx v8 대조 명령](#gtex-v8의-조건부-발현-신호-대조)은 [발현 신호 네 행](../results/followup/linc02044_signals.tsv)과 [상관 자료 범위 표](../results/followup/linc02044_gtex_ld_coverage.tsv)를 함께 생성합니다. 2027-01-02에 단계적 회귀 원본과 공개 상관 응답을 새로 받아 위 두 SHA-256과 대조했습니다. 전체 46,992쌍의 r² 범위는 0.100021–1이었습니다. 이 최솟값으로 수록 기준이나 빠진 쌍의 상관을 추정하지 않았습니다.
+
+각 조직의 `rank1_rsid`, `rank2_rsid`는 단계적 회귀에서 찾은 두 변이입니다. `between_r2`는 이 쌍의 공개 r²이며 미수록이면 `NA`입니다. GRCh38 위치와 염기를 포함하는 GTEx 변이 ID로 쌍의 순서에 관계없이 대조합니다.
+
+- 신호 변이 자체가 입력에 있으면 `rank1_self` 또는 `rank2_self`에만 집계합니다. 정제에서 제외된 S상결장 첫 신호는 `rank1_self`의 개수가 0입니다.
+- 나머지 변이는 두 신호 각각과의 쌍이 수록됐는지에 따라 `rank1_only`, `rank2_only`, `both`, `neither`로 나눕니다. 보고된 값의 크기에 따라 변이를 거르지 않습니다.
+- `eqtl_abf_share`, `gwas_abf_share`, `share_given_h4`는 각각 발현, 대장암, 원인 변이 공유 가정 아래의 [변이별 근거](#세-유전자의-조직별-공위치-비교)를 범주별로 합한 값입니다. 각 열의 분모에는 해당 조직의 3,248개 전체가 들어갑니다. 이 비중은 공위치 확률(PP.H4)과 구분합니다.
+
+R `coloc 5.2.3` 기본 설정으로 두 조직을 각각 다시 적합했습니다. 공개 쌍의 양쪽 열에서 신호별 변이 목록을 따로 추출해 12개 범주의 개수를 대조했습니다. 가중치 합 36개가 Python 집계와 상대 오차 10⁻⁹ 이내에서 일치했습니다. [관찰 결과와 한계](../reports/tissue_signals.md#두-발현-신호와의-상관-자료-범위)
+
 ### S상결장 두 번째 발현 신호의 대조
 
 [분석 코드](../scripts/audit_linc02044_secondary.py)는 위 [GTEx v8 원본 두 파일](#gtex-v8의-조건부-발현-신호-대조)과 [GWAS 구간·1000 Genomes Phase 3 v5b 자료](#linc02044-변이-간-상관)를 사용합니다. 2026-12-30에 원본을 다시 내려받아 위 체크섬과 대조했고, 캐시만으로도 [8행 집계표](../results/followup/linc02044_secondary_ld.tsv)가 동일하게 생성됐습니다. 저장소의 `linc02044_precision.tsv`와 `linc02044_signals.tsv`를 사용하며 재생성할 때는 각각 위 R 비교와 GTEx 대조를 먼저 실행합니다.
